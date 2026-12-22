@@ -4,7 +4,7 @@
 const BACKUP_KIND = 'jikulog-backup';
 
 function makeBackup(records, now = new Date()) {
-  return JSON.stringify({ kind: BACKUP_KIND, version: 1, savedAt: now.toISOString(), records }, null, 1);
+  return JSON.stringify({ kind: BACKUP_KIND, version: 2, savedAt: now.toISOString(), records }, null, 1);
 }
 
 // 読み込むファイルは壊れていたり、書き換えられていたりするかもしれない。
@@ -13,10 +13,18 @@ function readBackup(text, stages, reasons) {
   let data;
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('ジクログの記録ファイルではないようです。'); }
   if (!data || data.kind !== BACKUP_KIND || !data.records || typeof data.records !== 'object') throw new Error('ジクログの記録ファイルではないようです。');
-  if (data.version !== 1) throw new Error('新しい版のジクログで作られたファイルです。ページを開き直してから試してください。');
-  const LENGTH = { name: 80, biz: 300, place: 60, url: 400, next: 100, note: 1000, why: 300 };
+  if (![1, 2].includes(data.version)) throw new Error('新しい版のジクログで作られたファイルです。ページを開き直してから試してください。');
+  const LENGTH = { name: 80, biz: 300, place: 60, url: 400, mypage: 400, next: 100, note: 1000, why: 300 };
+  const text_ = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const items = (list, max, read) => (Array.isArray(list) ? list.slice(0, max).filter(x => x && typeof x === 'object' && /^[a-z0-9]{1,40}$/.test(x.id)).map(read).filter(Boolean) : []);
   const all = {};
   for (const [id, r] of Object.entries(data.records)) {
+    if (/^e-[a-z0-9]{1,40}$/.test(id) && r && typeof r === 'object') { // エントリーシート
+      const es = { kind: 'es', q: text_(r.q, 300), a: text_(r.a, 5000), company: /^[sc]-[a-z0-9]{1,40}$/.test(r.company) ? r.company : '',
+        limit: Number.isInteger(r.limit) && r.limit > 0 && r.limit <= 5000 ? r.limit : 0, at: Number.isFinite(r.at) ? r.at : 0 };
+      if (es.q || es.a) all[id] = es;
+      continue;
+    }
     if (!/^[sc]-[a-z0-9]{1,40}$/.test(id) || !r || typeof r !== 'object') continue;
     const rec = {};
     for (const f in LENGTH) if (typeof r[f] === 'string') rec[f] = r[f].slice(0, LENGTH[f]);
@@ -27,6 +35,10 @@ function readBackup(text, stages, reasons) {
     for (const f of ['at', 'later']) if (Number.isFinite(r[f])) rec[f] = r[f];
     rec.at = rec.at || 0;
     rec.reasons = Array.isArray(r.reasons) ? reasons.filter(x => r.reasons.includes(x)) : [];
+    if (Number.isInteger(r.rate) && r.rate >= 1 && r.rate <= 5) rec.rate = r.rate;
+    if (r.events) rec.events = items(r.events, 50, e => isDate(e.date) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
+    if (r.notes) rec.notes = items(r.notes, 50, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 3000) }));
+    if (Array.isArray(r.hist)) rec.hist = r.hist.filter(s => stages.includes(s)).slice(0, 20);
     all[id] = rec;
   }
   if (!Object.keys(all).length) throw new Error('ファイルの中に会社の記録がありませんでした。');
@@ -39,9 +51,16 @@ function isDate(s) {
   const d = new Date(s + 'T00:00:00Z');
   return !isNaN(d) && d.toISOString().slice(0, 10) === s;
 }
+const isTime = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s || '');
 const nextDay = due => new Date(Date.parse(due + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
 const plain = date => date.replaceAll('-', '');
 const eventTitle = c => `${c.name}：${c.next || '締切・予定日'}`;
+
+// 時刻のある予定の、始まりと終わり（1時間後）。23時台は日付をまたぐ
+function clock(c) {
+  const h = Number(c.time.slice(0, 2)), rest = c.time.slice(3) + '00', pad = n => String(n).padStart(2, '0');
+  return [`${plain(c.due)}T${pad(h)}${rest}`, h === 23 ? `${plain(nextDay(c.due))}T00${rest}` : `${plain(c.due)}T${pad(h + 1)}${rest}`];
+}
 
 // iCalendar形式（.ics）。iPhone、Google、Outlookのどのカレンダーでも読める共通の形
 function makeCalendar(list, now = new Date()) {
@@ -52,10 +71,10 @@ function makeCalendar(list, now = new Date()) {
     lines.push('BEGIN:VEVENT',
       `UID:${c.id}@jikulog`,                 // 同じ会社は同じ番号。入れ直すと上書きされるカレンダーが多い
       `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${plain(c.due)}`,
-      `DTEND;VALUE=DATE:${plain(nextDay(c.due))}`, // 終日の予定は、終わりを「次の日」と書く決まり
+      ...(c.time ? [`DTSTART:${clock(c)[0]}`, `DTEND:${clock(c)[1]}`]
+        : [`DTSTART;VALUE=DATE:${plain(c.due)}`, `DTEND;VALUE=DATE:${plain(nextDay(c.due))}`]), // 終日の予定は、終わりを「次の日」と書く決まり
       `SUMMARY:${safe(eventTitle(c))}`,
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${safe(eventTitle(c))}`, 'TRIGGER:-PT15H', 'END:VALARM', // 前日の9時に知らせる
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${safe(eventTitle(c))}`, c.time ? 'TRIGGER:-P1D' : 'TRIGGER:-PT15H', 'END:VALARM', // 前日の同じ時刻か、終日なら前日の9時に知らせる
       'END:VEVENT');
   }
   lines.push('END:VCALENDAR');
@@ -74,7 +93,7 @@ function fold(line) {
 }
 
 const googleCalendarUrl = c => 'https://calendar.google.com/calendar/render?action=TEMPLATE'
-  + `&text=${encodeURIComponent(eventTitle(c))}&dates=${plain(c.due)}/${plain(nextDay(c.due))}`;
+  + `&text=${encodeURIComponent(eventTitle(c))}&dates=${c.time ? clock(c).join('/') + '&ctz=Asia/Tokyo' : plain(c.due) + '/' + plain(nextDay(c.due))}`;
 
 // ブラウザの中で作った文字をファイルとして保存させる
 function download(name, type, text) {

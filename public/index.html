@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<!-- ここに書いていない場所の部品は読み込まない、という安全設定 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>ジクログ</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="企業カードを「気になる」「見送り」に分けて、理由から自分の就活の軸を見つけるアプリ。締切も1か所で管理できます。">
@@ -10,8 +12,8 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="ジクログ">
 <meta property="og:description" content="企業カードをめくって、理由から就活の軸を見つける。締切も1か所で。登録なし、無料。">
-<meta property="og:url" content="/">
-<meta property="og:image" content="/og.png">
+<meta property="og:url" content="https://kurodanaoki.github.io/jikulog/">
+<meta property="og:image" content="https://kurodanaoki.github.io/jikulog/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -21,12 +23,17 @@
 </head>
 <body>
 <header>
-  <h1>ジクログ</h1>
-  <nav aria-label="画面の切り替え">
-    <a href="#cards">めくる</a><a href="#board">選考</a><a href="#axis">軸</a><a href="#data">記録</a>
-  </nav>
+  <h1><a href="#cards">ジクログ</a></h1>
+  <a id="gear" href="#data" aria-label="記録と設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></a>
   <button id="add" class="dark">会社を追加</button>
 </header>
+<nav aria-label="画面の切り替え">
+  <a href="#cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h11v14H8zM5 7v14h11"/></svg>めくる</a>
+  <a href="#board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z"/></svg>選考</a>
+  <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5"/></svg>予定</a>
+  <a href="#es"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 1-5L16 4l4 4L10 18zM5 21h14"/></svg>ES</a>
+  <a href="#axis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M12 7h7M12 12h4M12 17h8M12 7H7M12 12H4M12 17H8"/></svg>軸</a>
+</nav>
 
 <main id="main"><p class="lead">記録を読み込んでいます。</p></main>
 <p id="where" class="foot"></p>
@@ -45,14 +52,9 @@
       <div><label for="f-place">勤務地</label><input id="f-place" autocomplete="off" maxlength="60"></div>
       <div><label for="f-url">採用ページのURL</label><input id="f-url" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400"></div>
     </div>
-    <div id="f-track">
-      <div class="two">
-        <div><label for="f-stage">今の段階</label><select id="f-stage"></select></div>
-        <div><label for="f-due">次の締切・予定日</label><input id="f-due" type="date"></div>
-      </div>
-      <label for="f-next">次にやること</label>
-      <input id="f-next" autocomplete="off" placeholder="例：ESを提出する" maxlength="100">
-    </div>
+    <label for="f-mypage">マイページのURL</label>
+    <input id="f-mypage" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400">
+    <p class="hint">IDやパスワードは書かないでください。このアプリは暗号化しません。</p>
     <label for="f-note">メモ</label>
     <textarea id="f-note" rows="3" maxlength="1000"></textarea>
     <div class="row">
@@ -60,6 +62,53 @@
       <button type="button" id="f-cancel">やめる</button>
       <button type="button" id="f-del" class="plain">この会社を消す</button>
     </div>
+  </form>
+</dialog>
+
+<!-- 予定（締切、面接など） -->
+<dialog id="event" aria-labelledby="event-title">
+  <form id="event-form" novalidate>
+    <h2 id="event-title">予定</h2>
+    <label for="v-title">内容</label>
+    <input id="v-title" list="v-kinds" autocomplete="off" maxlength="60" placeholder="例：ES締切">
+    <datalist id="v-kinds"><option>ES締切</option><option>Webテスト締切</option><option>会社説明会</option><option>インターン</option><option>グループディスカッション</option><option>一次面接</option><option>二次面接</option><option>最終面接</option><option>結果の連絡</option><option>内定承諾の期限</option></datalist>
+    <div class="two">
+      <div><label for="v-date">日付</label><input id="v-date" type="date"></div>
+      <div><label for="v-time">時刻（なくてもよい）</label><input id="v-time" type="time"></div>
+    </div>
+    <p id="v-err" class="err" hidden>内容と日付を入れてください。</p>
+    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="v-del" class="plain">この予定を消す</button></div>
+  </form>
+</dialog>
+
+<!-- 面接などの記録 -->
+<dialog id="memo" aria-labelledby="memo-title">
+  <form id="memo-form" novalidate>
+    <h2 id="memo-title">面接・説明会の記録</h2>
+    <div class="two">
+      <div><label for="m-title">見出し</label><input id="m-title" autocomplete="off" maxlength="60" placeholder="例：一次面接"></div>
+      <div><label for="m-date">日付</label><input id="m-date" type="date"></div>
+    </div>
+    <label for="m-text">内容</label>
+    <textarea id="m-text" rows="11" maxlength="3000"></textarea>
+    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="m-del" class="plain">この記録を消す</button></div>
+  </form>
+</dialog>
+
+<!-- エントリーシート -->
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <form id="sheet-form" novalidate>
+    <h2 id="sheet-title">ESの回答</h2>
+    <label for="e-q">設問</label>
+    <textarea id="e-q" rows="2" maxlength="300" placeholder="例：学生時代に最も力を入れたことを教えてください。"></textarea>
+    <div class="two">
+      <div><label for="e-company">会社</label><select id="e-company"></select></div>
+      <div><label for="e-limit">文字数の上限</label><input id="e-limit" type="number" inputmode="numeric" min="0" max="5000" placeholder="例：400"></div>
+    </div>
+    <label for="e-a">回答</label>
+    <textarea id="e-a" rows="10" maxlength="5000"></textarea>
+    <p id="e-count" class="count" role="status"></p>
+    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="e-del" class="plain">この回答を消す</button></div>
   </form>
 </dialog>
 
@@ -81,5 +130,6 @@
 <script src="store.js"></script>
 <script src="transfer.js"></script>
 <script src="app.js"></script>
+<script src="pwa.js"></script>
 </body>
 </html>
