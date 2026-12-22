@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ジクログ</title>
+<meta name="claude:search" content="就活の企業カードを1社ずつスワイプして「気になる」「見送り」に分け、選んだ理由を残すアプリ。理由を集計して自分の就活の軸を表示し、選考の段階と締切も管理する。会社は自分で追加できる。蛍光ペンの黄色い画面に白い企業カードが重なる見た目。就活管理、企業研究ノート、スワイプ式の就活アプリ。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>ジクログ</h1>
+  <nav aria-label="画面の切り替え">
+    <a href="#cards">めくる</a><a href="#board">選考</a><a href="#axis">軸</a>
+  </nav>
+  <button id="add" class="dark">会社を追加</button>
+</header>
+
+<main id="main"><p class="lead">記録を読み込んでいます。</p></main>
+<p id="where" class="foot"></p>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- 会社の追加と編集で同じフォームを使う -->
+<dialog id="edit" aria-labelledby="edit-title">
+  <form id="form" novalidate>
+    <h2 id="edit-title">会社を追加</h2>
+    <label for="f-name">会社名</label>
+    <input id="f-name" autocomplete="off" maxlength="80">
+    <p id="f-err" class="err" hidden>会社名を入れてください。</p>
+    <label for="f-biz">何をしている会社か</label>
+    <textarea id="f-biz" rows="2" maxlength="300"></textarea>
+    <div class="two">
+      <div><label for="f-place">勤務地</label><input id="f-place" autocomplete="off" maxlength="60"></div>
+      <div><label for="f-url">採用ページのURL</label><input id="f-url" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400"></div>
+    </div>
+    <div id="f-track">
+      <div class="two">
+        <div><label for="f-stage">今の段階</label><select id="f-stage"></select></div>
+        <div><label for="f-due">次の締切・予定日</label><input id="f-due" type="date"></div>
+      </div>
+      <label for="f-next">次にやること</label>
+      <input id="f-next" autocomplete="off" placeholder="例：ESを提出する" maxlength="100">
+    </div>
+    <label for="f-note">メモ</label>
+    <textarea id="f-note" rows="3" maxlength="1000"></textarea>
+    <div class="row">
+      <button class="blue" type="submit">保存</button>
+      <button type="button" id="f-cancel">やめる</button>
+      <button type="button" id="f-del" class="plain">この会社を消す</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 会社名の一括追加 -->
+<dialog id="bulk" aria-labelledby="bulk-title">
+  <form id="bulk-form" novalidate>
+    <h2 id="bulk-title">会社名をまとめて追加</h2>
+    <label for="b-names">1行に1社ずつ</label>
+    <textarea id="b-names" rows="7" placeholder="株式会社〇〇&#10;△△株式会社"></textarea>
+    <div class="row"><button class="blue" type="submit">カードにする</button><button type="button" id="b-cancel">やめる</button></div>
+  </form>
+</dialog>
+
+<script src="companies.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
