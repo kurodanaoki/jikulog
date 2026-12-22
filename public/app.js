@@ -25,8 +25,9 @@ function companies() {
 }
 // 足りない項目を補う。前の版は締切を1つしか持てなかったので、予定の一覧に直して読む
 function shape({ due, next, ...c }) {
+  if (next && !due && !c.events) c.note = [c.note, `次にやること：${next}`].filter(Boolean).join('\n'); // 日付のない「次にやること」はメモに移す
   const events = c.events || (due ? [{ id: 'old', date: due, time: '', title: next || '締切', done: false }] : []);
-  return { ...c, reasons: c.reasons || [], notes: c.notes || [], hist: c.hist || [], events: [...events].sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))) };
+  return { ...c, reasons: c.reasons || [], notes: c.notes || [], hist: c.hist || (c.stage ? [c.stage] : []), events: [...events].sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))) };
 }
 const sheets = () => Object.entries(records).filter(([id]) => id.startsWith('e-')).map(([id, r]) => ({ ...r, id })).sort((a, b) => b.at - a.at);
 const isDone = c => c.stage === '終了' || c.stage === '内定';
@@ -40,9 +41,15 @@ const deck = () => companies().filter(c => c.status === 'deck')
   .sort((a, b) => (a.later || 0) - (b.later || 0) || (a.id.startsWith('s-') - b.id.startsWith('s-')) || a.at - b.at);
 
 async function save(id, change) {
+  // 「1つ戻す」は会社の記録を丸ごと前に戻す。判断の後に予定などを足していたら、それまで消えるので戻せなくする
+  if (undo && undo.id === id && !change.status && !Object.keys(change).every(k => k === 'reasons' || k === 'why')) undo = null;
   const { id: _, ...rec } = { ...find(id), ...change };
   // どの段階まで進んだかを残しておく。「終了」にした後も、通過率を計算できるようにするため
-  if (rec.status === 'like' && rec.stage && rec.hist.at(-1) !== rec.stage) rec.hist = [...rec.hist, rec.stage].slice(-20);
+  // 段階を前に戻したときは押し間違いの訂正とみなし、それより先の記録を消す
+  if (rec.status === 'like' && rec.stage && rec.hist.at(-1) !== rec.stage) {
+    const past = rec.stage === '終了' ? rec.hist : rec.hist.filter(s => s !== '終了' && STAGES.indexOf(s) <= STAGES.indexOf(rec.stage));
+    rec.hist = [...past, rec.stage].slice(-20);
+  }
   try { await store.save(id, rec); }
   catch { toast('保存できませんでした。通信を確認して、もう一度操作してください。'); }
 }
@@ -548,6 +555,7 @@ main.addEventListener('drop', e => {
   if (lane && find(id)) { e.preventDefault(); save(id, { stage: lane.dataset.lane }); }
 });
 addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+← は、ブラウザの「戻る」
   if (!$('card') || document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if (e.key === 'ArrowRight') decide('like');
   if (e.key === 'ArrowLeft') decide('pass');

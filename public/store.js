@@ -41,17 +41,21 @@ function cloudStore(db, uid, onData, onProblem) {
 function localStore(onData, onProblem) {
   let all = {};
   let where = '記録はこのブラウザの中だけに保存されます。履歴やサイトデータを消すと、記録も消えます。';
-  try { all = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; }
+  const read = () => { all = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; };
+  try { read(); }
   catch { where = 'このブラウザでは保存できません。閉じると記録は消えます。'; }
   const flush = async () => {
     onData({ ...all });
     localStorage.setItem(LOCAL_KEY, JSON.stringify(all)); // 失敗したら呼び出し側が知らせる
   };
+  // 2つのタブで開いていると、片方の古い控えで上書きしかねない。書く直前に、今の保存内容を読み直す
+  const latest = () => { try { if (localStorage.getItem(LOCAL_KEY)) read(); } catch {} };
+  addEventListener('storage', e => { if (e.key === LOCAL_KEY) { latest(); onData({ ...all }); } }); // ほかのタブでの変更
   queueMicrotask(() => onData({ ...all }));
   return {
     where,
-    save: (id, rec) => { all[id] = rec; return flush(); },
-    remove: id => { delete all[id]; return flush(); },
-    saveAll: recs => { Object.assign(all, recs); return flush(); }, // 読み込みのときに、まとめて重ねる
+    save: (id, rec) => { latest(); all[id] = rec; return flush(); },
+    remove: id => { latest(); delete all[id]; return flush(); },
+    saveAll: recs => { latest(); Object.assign(all, recs); return flush(); }, // 読み込みのときに、まとめて重ねる
   };
 }

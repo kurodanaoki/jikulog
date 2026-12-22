@@ -129,3 +129,6 @@ dialog button{background:#fff1a1}dialog .blue{background:var(--blue)}dialog .pla
   .bar,.legend{grid-template-columns:minmax(0,1fr) 6.2em minmax(0,1fr);gap:6px}.bar .n{font-size:14px}.legend{font-size:13px}}
 @media(max-width:400px){.two{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
+
+/* PCの広い画面では、かんばんを横いっぱいに使う */
+@media(min-width:900px){.kanban{width:min(1240px,calc(100vw - 48px));margin-left:50%;translate:-50% 0;padding-inline:0}.lane{flex:1 1 0;min-width:180px}}
