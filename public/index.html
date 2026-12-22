@@ -46,6 +46,9 @@
     <label for="f-name">会社名</label>
     <input id="f-name" autocomplete="off" maxlength="80">
     <p id="f-err" class="err" hidden>会社名を入れてください。</p>
+    <label for="f-field">業界</label>
+    <input id="f-field" list="f-fields" autocomplete="off" maxlength="40" placeholder="例：ソフトウェア">
+    <datalist id="f-fields"><option>ソフトウェア</option><option>Webサービス</option><option>システム開発</option><option>ゲーム</option><option>通信</option><option>メーカー</option><option>広告・制作</option><option>コンサルティング</option><option>商社</option><option>金融</option><option>小売・サービス</option><option>公務・教育</option></datalist>
     <label for="f-biz">何をしている会社か</label>
     <textarea id="f-biz" rows="2" maxlength="300"></textarea>
     <div class="two">
@@ -70,10 +73,10 @@
     <input id="v-title" list="v-kinds" autocomplete="off" maxlength="60" placeholder="例：ES締切">
     <datalist id="v-kinds"><option>ES締切</option><option>Webテスト締切</option><option>会社説明会</option><option>インターン</option><option>グループディスカッション</option><option>一次面接</option><option>二次面接</option><option>最終面接</option><option>結果の連絡</option><option>内定承諾の期限</option></datalist>
     <div class="two">
-      <div><label for="v-date">日付</label><input id="v-date" type="date"></div>
-      <div><label for="v-time">時刻（なくてもよい）</label><input id="v-time" type="time"></div>
+      <div><label for="v-date">日付（未定なら空）</label><input id="v-date" type="date"></div>
+      <div><label for="v-time">時刻（任意）</label><input id="v-time" type="time"></div>
     </div>
-    <p id="v-err" class="err" hidden>内容と日付を入れてください。</p>
+    <p id="v-err" class="err" hidden>内容を入れてください。日付は、決まっていなければ空のままで大丈夫です。</p>
     <div class="end"><button class="btn main wide" type="submit">保存</button><button type="button" id="v-del" class="danger">この予定を削除</button></div>
   </form>
 </dialog>
@@ -129,6 +132,7 @@
 <script src="companies.js"></script>
 <script src="store.js"></script>
 <script src="transfer.js"></script>
+<script src="compare.js"></script>
 <script src="app.js"></script>
 <script src="pwa.js"></script>
 </body>

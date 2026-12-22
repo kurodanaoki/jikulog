@@ -14,15 +14,21 @@ function readBackup(text, stages, reasons) {
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('ジクログの記録ファイルではないようです。'); }
   if (!data || data.kind !== BACKUP_KIND || !data.records || typeof data.records !== 'object') throw new Error('ジクログの記録ファイルではないようです。');
   if (![1, 2].includes(data.version)) throw new Error('新しい版のジクログで作られたファイルです。ページを開き直してから試してください。');
-  const LENGTH = { name: 80, biz: 300, place: 60, url: 400, mypage: 400, next: 100, note: 1000, why: 300 };
+  const LENGTH = { name: 80, field: 40, biz: 300, place: 60, url: 400, mypage: 400, next: 100, note: 1000, why: 300 };
   const text_ = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const items = (list, max, read) => (Array.isArray(list) ? list.slice(0, max).filter(x => x && typeof x === 'object' && /^[a-z0-9]{1,40}$/.test(x.id)).map(read).filter(Boolean) : []);
+  // 軸の名前と整数の組。決めた範囲の外は捨てる
+  const numbers = (o, min, max) => Object.fromEntries(reasons.filter(a => Number.isInteger(o[a]) && o[a] >= min && o[a] <= max).map(a => [a, o[a]]));
   const all = {};
   for (const [id, r] of Object.entries(data.records)) {
     if (/^e-[a-z0-9]{1,40}$/.test(id) && r && typeof r === 'object') { // エントリーシート
       const es = { kind: 'es', q: text_(r.q, 300), a: text_(r.a, 5000), company: /^[sc]-[a-z0-9]{1,40}$/.test(r.company) ? r.company : '',
         limit: Number.isInteger(r.limit) && r.limit > 0 && r.limit <= 5000 ? r.limit : 0, at: Number.isFinite(r.at) ? r.at : 0 };
       if (es.q || es.a) all[id] = es;
+      continue;
+    }
+    if (id === 'w-axis' && r && r.weights && typeof r.weights === 'object') { // 会社くらべの重み
+      all[id] = { kind: 'axis', weights: numbers(r.weights, 0, 3) };
       continue;
     }
     if (!/^[sc]-[a-z0-9]{1,40}$/.test(id) || !r || typeof r !== 'object') continue;
@@ -36,7 +42,8 @@ function readBackup(text, stages, reasons) {
     rec.at = rec.at || 0;
     rec.reasons = Array.isArray(r.reasons) ? reasons.filter(x => r.reasons.includes(x)) : [];
     if (Number.isInteger(r.rate) && r.rate >= 1 && r.rate <= 5) rec.rate = r.rate;
-    if (r.events) rec.events = items(r.events, 50, e => isDate(e.date) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
+    if (r.scores && typeof r.scores === 'object') rec.scores = numbers(r.scores, 1, 5);
+    if (r.events) rec.events = items(r.events, 50, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
     if (r.notes) rec.notes = items(r.notes, 50, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 3000) }));
     if (Array.isArray(r.hist)) rec.hist = r.hist.filter(s => stages.includes(s)).slice(0, 20);
     all[id] = rec;

@@ -20,21 +20,25 @@ let dragging = false;
 // 最初から入っている会社は、触るまで保存しない。触った分だけ記録を上に重ねる。
 function companies() {
   const list = STARTER.map((c, i) => ({ status: 'deck', at: i, ...c, ...records[c.id] }));
-  for (const id in records) if (!id.startsWith('e-') && !STARTER.some(c => c.id === id)) list.push({ ...records[id], id });
+  for (const id in records) if (/^[sc]-/.test(id) && !STARTER.some(c => c.id === id)) list.push({ ...records[id], id });
   return list.map(shape).filter(c => c.status !== 'gone');
 }
 // 足りない項目を補う。前の版は締切を1つしか持てなかったので、予定の一覧に直して読む
 function shape({ due, next, ...c }) {
   if (next && !due && !c.events) c.note = [c.note, `次にやること：${next}`].filter(Boolean).join('\n'); // 日付のない「次にやること」はメモに移す
   const events = c.events || (due ? [{ id: 'old', date: due, time: '', title: next || '締切', done: false }] : []);
-  return { ...c, reasons: c.reasons || [], notes: c.notes || [], hist: c.hist || (c.stage ? [c.stage] : []), events: [...events].sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))) };
+  return { ...c, reasons: c.reasons || [], notes: c.notes || [], hist: c.hist || (c.stage ? [c.stage] : []), events: [...events].sort((a, b) => order(a).localeCompare(order(b))), scores: c.scores || {} };
 }
+// 予定を並べるための文字。日程が決まっていないものは最後になる
+const order = e => (e.date || '9999') + (e.time || '99');
+const weights = () => records['w-axis']?.weights || {};   // 会社くらべの重み
 const sheets = () => Object.entries(records).filter(([id]) => id.startsWith('e-')).map(([id, r]) => ({ ...r, id })).sort((a, b) => b.at - a.at);
 const isDone = c => c.stage === '終了' || c.stage === '内定';
 const comingUp = c => (isDone(c) && c.stage === '終了' ? null : c.events.find(e => !e.done));   // その会社の、次の予定
-// 進行中の会社の予定を、日付順に1列に並べる
-const agenda = () => companies().filter(c => c.status === 'like' && c.stage !== '終了')
-  .flatMap(c => c.events.map(e => ({ ...e, c }))).sort((x, y) => (x.date + (x.time || '99')).localeCompare(y.date + (y.time || '99')));
+// 進行中の会社の予定を、日付順に1列に並べる。日程が決まっていないものは分けて扱う
+const allEvents = () => companies().filter(c => c.status === 'like' && c.stage !== '終了').flatMap(c => c.events.map(e => ({ ...e, c }))).sort((x, y) => order(x).localeCompare(order(y)));
+const agenda = () => allEvents().filter(e => e.date);
+const undecided = () => allEvents().filter(e => !e.date && !e.done);
 const find = id => companies().find(c => c.id === id);
 // 自分で足した会社を先に、「あとで」にした会社を最後に出す
 const deck = () => companies().filter(c => c.status === 'deck')
@@ -105,6 +109,7 @@ function viewCards() {
       <span class="stamp yes" aria-hidden="true">気になる</span><span class="stamp no" aria-hidden="true">見送り</span>
       ${logo(c.name, 'big')}
       <h2>${esc(c.name)}</h2>
+      ${c.field ? `<span class="chip kind">${esc(c.field)}</span>` : ''}
       <dl class="facts">
         <div>${ico('work')}<dt>事業内容</dt><dd>${esc(c.biz) || 'まだ書かれていません'}</dd></div>
         <div>${ico('pin')}<dt>勤務地</dt><dd>${esc(c.place) || 'まだ書かれていません'}</dd></div>
@@ -142,8 +147,8 @@ function decide(status) {
 let boardView = 'list'; // list=締切が近い順 / kanban=段階ごと
 let only = '';          // 一覧を1つの段階に絞る。空なら全部
 const stars = c => `<span class="rate" role="group" aria-label="志望度">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= (c.rate || 0) ? 'on' : ''}" data-rate="${n}" data-id="${esc(c.id)}" aria-label="志望度${n}" aria-pressed="${n === c.rate}">${ico('star')}</button>`).join('')}</span>`;
-const whenText = e => dateText(e.date) + (e.time ? ` ${e.time}` : '');
-const badge = e => `<b class="days ${daysLeft(e.date) <= 3 ? 'near' : ''}">${dueText(e.date)}</b>`;
+const whenText = e => (e.date ? dateText(e.date) + (e.time ? ` ${e.time}` : '') : '日程未定');
+const badge = e => !e.date ? '' : `<b class="days ${daysLeft(e.date) <= 3 ? 'near' : ''}">${dueText(e.date)}</b>`;
 
 // 通過率。結果を待っている会社は、分母に入れない
 function progress() {
@@ -158,23 +163,36 @@ function progress() {
 function viewBoard() {
   const like = companies().filter(c => c.status === 'like');
   const pass = companies().filter(c => c.status === 'pass').sort((x, y) => y.at - x.at);
-  const key = c => { const e = comingUp(c); return e ? e.date + (e.time || '99') : '9999'; };
-  like.sort((x, y) => isDone(x) - isDone(y) || key(x).localeCompare(key(y)) || (y.rate || 0) - (x.rate || 0) || y.at - x.at);
   const p = progress(), at = c => c.stage || STAGES[0], inStage = s => like.filter(c => at(c) === s);
   if (only && !inStage(only).length) only = '';
   const passed = pass.length ? `<details><summary>見送った会社（${pass.length}社）</summary><ul class="box list" style="margin-top:0">${pass.map(c => `<li class="passed">${logo(c.name)}
       <div><strong>${esc(c.name)}</strong><span class="sub">${esc([c.reasons.join('、'), c.why].filter(Boolean).join('：')) || '理由は未記入'}</span></div>
       <button class="link" data-back="${esc(c.id)}" aria-label="${esc(c.name)}をカードに戻す">戻す</button></li>`).join('')}</ul></details>` : '';
   if (!like.length) return empty('heart', '選考中の会社はまだありません', '「さがす」で気になる会社を選ぶと、ここで締切と選考の状況を管理できます。', '<div class="row"><a class="btn main" href="#cards">会社をさがす</a><button class="btn" data-do="add">会社を追加</button></div>') + passed;
-  const row = c => { const e = comingUp(c); return `<li class="${at(c) === '終了' ? 'done' : ''}"><a class="who" href="${page(c)}">${logo(c.name)}<strong>${esc(c.name)}</strong>
-      <span class="under">${stageChip(at(c))}${c.rate ? `<span class="score" aria-label="志望度${c.rate}">${ico('star')}${c.rate}</span>` : ''}${e ? `<span>${whenText(e)} ${esc(e.title)}</span>${badge(e)}` : ''}</span>${ico('next')}</a></li>`; };
+  return `<div class="box stats" style="margin-top:0"><div><b>${p.applied}</b>応募</div><div><b>${p.passed}</b>書類通過</div><div><b>${p.offers}</b>内定</div><div><b>${p.rate === null ? '−' : p.rate + '<small>%</small>'}</b>書類通過率</div></div>
+    ${like.length >= 5 ? `<div class="finder"><div class="search">${ico('search')}<input id="co-find" type="search" value="${esc(word)}" autocomplete="off" aria-label="会社名、業界、勤務地で探す" placeholder="会社を探す"></div>
+      <select id="co-sort" aria-label="並べ替え">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}" ${k === sortBy ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
+    <div class="tools"><div class="filter" role="group" aria-label="段階で絞る">${boardView === 'list' ? `<button data-only="" aria-pressed="${!only}">すべて ${like.length}</button>${STAGES.filter(s => inStage(s).length).map(s => `<button data-only="${s}" aria-pressed="${only === s}">${s} ${inStage(s).length}</button>`).join('')}` : ''}</div>
+      <div class="seg" role="group" aria-label="並べ方"><button data-view="list" aria-pressed="${boardView === 'list'}" aria-label="一覧">${ico('list')}</button><button data-view="kanban" aria-pressed="${boardView === 'kanban'}" aria-label="段階ごと">${ico('board')}</button></div></div>
+    <div id="co-list">${boardList()}</div>${passed}`;
+}
+// 並べ替え。どれを選んでも、終わった会社は後ろに置く
+let word = '', sortBy = 'due';
+const dueKey = c => { const e = comingUp(c); return e ? order(e) : '99999'; };
+const byDue = (x, y) => dueKey(x).localeCompare(dueKey(y)) || (y.rate || 0) - (x.rate || 0) || y.at - x.at;
+const pointOf = c => scoreOf(c.scores, weights(), REASONS).point ?? -1;
+const SORTS = { due: ['締切が近い順', byDue], rate: ['志望度の高い順', (x, y) => (y.rate || 0) - (x.rate || 0) || byDue(x, y)], point: ['点数の高い順', (x, y) => pointOf(y) - pointOf(x) || byDue(x, y)], add: ['新しい順', (x, y) => y.at - x.at] };
+function boardList() {
+  const like = companies().filter(c => c.status === 'like' && (!word || [c.name, c.field, c.place, c.biz, c.note].join(' ').toLowerCase().includes(word.toLowerCase())));
+  if (!like.length) return '<div class="box hintbox">見つかりませんでした。</div>';
+  like.sort((x, y) => isDone(x) - isDone(y) || SORTS[sortBy][1](x, y));
+  const at = c => c.stage || STAGES[0], inStage = s => like.filter(c => at(c) === s);
+  const row = c => { const e = comingUp(c), point = sortBy === 'point' ? pointOf(c) : -1; return `<li class="${at(c) === '終了' ? 'done' : ''}"><a class="who" href="${page(c)}">${logo(c.name)}<strong>${esc(c.name)}</strong>
+      <span class="under">${stageChip(at(c))}${c.rate ? `<span class="score" aria-label="志望度${c.rate}">${ico('star')}${c.rate}</span>` : ''}${point >= 0 ? `<b class="days">${point}点</b>` : ''}${e ? `<span>${whenText(e)} ${esc(e.title)}</span>${badge(e)}` : ''}</span>${ico('next')}</a></li>`; };
   const mini = i => c => { const e = comingUp(c); return `<article class="mini" draggable="true" data-id="${esc(c.id)}"><a href="${page(c)}">${logo(c.name, 'mini-logo')}${esc(c.name)}</a>${e ? `<p>${whenText(e)} ${esc(e.title)}</p>` : ''}
           <div class="moves"><button data-move="${i - 1}" data-id="${esc(c.id)}" ${i ? '' : 'disabled'} aria-label="${esc(c.name)}を前の段階へ">${ico('back')}</button>${e ? badge(e) : ''}<button data-move="${i + 1}" data-id="${esc(c.id)}" ${i < STAGES.length - 1 ? '' : 'disabled'} aria-label="${esc(c.name)}を次の段階へ">${ico('next')}</button></div></article>`; };
-  return `<div class="box stats" style="margin-top:0"><div><b>${p.applied}</b>応募</div><div><b>${p.passed}</b>書類通過</div><div><b>${p.offers}</b>内定</div><div><b>${p.rate === null ? '−' : p.rate + '<small>%</small>'}</b>書類通過率</div></div>
-    <div class="tools"><div class="filter" role="group" aria-label="段階で絞る">${boardView === 'list' ? `<button data-only="" aria-pressed="${!only}">すべて ${like.length}</button>${STAGES.filter(s => inStage(s).length).map(s => `<button data-only="${s}" aria-pressed="${only === s}">${s} ${inStage(s).length}</button>`).join('')}` : ''}</div>
-      <div class="seg" role="group" aria-label="並べ方"><button data-view="list" aria-pressed="${boardView === 'list'}" aria-label="締切が近い順">${ico('list')}</button><button data-view="kanban" aria-pressed="${boardView === 'kanban'}" aria-label="段階ごと">${ico('board')}</button></div></div>
-    ${boardView === 'kanban' ? `<div class="kanban">${STAGES.map((s, i) => `<section class="lane" data-lane="${s}"><h2>${stageChip(s)}<span>${inStage(s).length}</span></h2><div class="lane-in">${inStage(s).map(mini(i)).join('') || '<p class="none">なし</p>'}</div></section>`).join('')}</div>`
-    : `<ul class="box list">${like.filter(c => !only || at(c) === only).map(row).join('')}</ul>`}${passed}`;
+  return `${boardView === 'kanban' ? `<div class="kanban">${STAGES.map((s, i) => `<section class="lane" data-lane="${s}"><h2>${stageChip(s)}<span>${inStage(s).length}</span></h2><div class="lane-in">${inStage(s).map(mini(i)).join('') || '<p class="none">なし</p>'}</div></section>`).join('')}</div>`
+    : `<ul class="box list">${like.filter(c => !only || at(c) === only).map(row).join('') || '<li class="hintbox">この段階には、ありません。</li>'}</ul>`}`;
 }
 
 // ===== 会社ごとの画面 =====
@@ -183,7 +201,7 @@ const eventRow = (e, c, showName) => `<li class="${e.done ? 'done' : ''}">
     <label class="check"><input type="checkbox" data-check="${esc(e.id)}" data-id="${esc(c.id)}" ${e.done ? 'checked' : ''} aria-label="${esc(e.title)}を済みにする"></label>
     <button class="ev" data-event="${esc(e.id)}" data-id="${esc(c.id)}"><strong>${esc(e.title)}</strong><span>${showName ? `${e.time ? e.time + '　' : ''}${esc(c.name)}` : whenText(e)}</span></button>
     ${e.done || showName ? '' : badge(e)}
-    <a class="cal" href="${esc(googleCalendarUrl({ name: c.name, next: e.title, due: e.date, time: e.time }))}" target="_blank" rel="noopener" aria-label="${esc(e.title)}をGoogleカレンダーに入れる">${ico('cal')}</a></li>`;
+    ${e.date ? `<a class="cal" href="${esc(googleCalendarUrl({ name: c.name, next: e.title, due: e.date, time: e.time }))}" target="_blank" rel="noopener" aria-label="${esc(e.title)}をGoogleカレンダーに入れる">${ico('cal')}</a>` : ''}</li>`;
 const web = (url, text) => (/^https?:\/\//.test(url || '') ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${text}${ico('out')}</a>` : '');
 function viewCompany(c) {
   const es = sheets().filter(s => s.company === c.id), stage = c.stage || STAGES[0], n = STAGES.indexOf(stage), over = stage === '終了';
@@ -193,9 +211,9 @@ function viewCompany(c) {
     plan: () => (c.events.length ? `<ul class="box events">${c.events.map(e => eventRow(e, c)).join('')}</ul>` : '<div class="box hintbox">ESの締切や面接の日を入れると、近い順にお知らせします。</div>') + add(`data-event="" data-id="${esc(c.id)}"`, '予定を追加'),
     memo: () => (c.notes.map(m => `<div class="box"><button class="memo" data-memo="${esc(m.id)}" data-id="${esc(c.id)}"><strong>${esc(m.title) || '無題'}</strong>${m.date ? `<small>${dateText(m.date)}</small>` : ''}<p>${esc(m.text)}</p></button></div>`).join('') || '<div class="box hintbox">面接で聞かれたことを残しておくと、次の面接の前に見返せます。</div>') + add(`data-memo="" data-id="${esc(c.id)}"`, '面接・説明会の記録を追加'),
     es: () => (es.map(sheetCard).join('') || '<div class="box hintbox">この会社のESは、まだありません。</div>') + add(`data-sheet="" data-company="${esc(c.id)}"`, 'ESを書く'),
-    info: () => `<div class="box pad"><dl class="facts" style="margin:0;padding:0;border:0"><div>${ico('work')}<dt>事業内容</dt><dd>${esc(c.biz) || 'まだ書かれていません'}</dd></div><div>${ico('pin')}<dt>勤務地</dt><dd>${esc(c.place) || 'まだ書かれていません'}</dd></div>
+    info: () => `<div class="box pad"><dl class="facts" style="margin:0;padding:0;border:0">${c.field ? `<div>${ico('board')}<dt>業界</dt><dd>${esc(c.field)}</dd></div>` : ''}<div>${ico('work')}<dt>事業内容</dt><dd>${esc(c.biz) || 'まだ書かれていません'}</dd></div><div>${ico('pin')}<dt>勤務地</dt><dd>${esc(c.place) || 'まだ書かれていません'}</dd></div>
       <div>${ico('heart')}<dt>選んだ理由</dt><dd>${esc([c.reasons.join('、'), c.why].filter(Boolean).join('：')) || 'まだ付けていません'}</dd></div>${c.note ? `<div>${ico('memo')}<dt>メモ</dt><dd class="note">${esc(c.note)}</dd></div>` : ''}</dl></div>
-      <div class="row"><button class="btn" data-edit="${esc(c.id)}">情報を編集</button><button class="btn" data-ask="${esc(c.id)}">理由を${c.reasons.length ? '直す' : '付ける'}</button></div>`,
+      <div class="row"><button class="btn" data-edit="${esc(c.id)}">情報を編集</button><button class="btn" data-ask="${esc(c.id)}">理由を${c.reasons.length ? '直す' : '付ける'}</button>${c.status === 'like' ? `<button class="btn" data-grade="${esc(c.id)}">軸ごとに点を付ける</button>` : ''}</div>`,
   };
   const tabs = [['plan', '予定', c.events.filter(e => !e.done).length], ['memo', '面接記録', c.notes.length], ['es', 'ES', es.length], ['info', '会社情報', 0]];
   return `<section class="company"><div class="crumb"><a class="link" href="#board">${ico('back')}選考</a><button class="icon" data-edit="${esc(c.id)}" aria-label="会社の情報を編集">${ico('edit')}</button></div>
@@ -216,6 +234,7 @@ function viewPlan() {
   const now = new Date();
   month = month || new Date(now.getFullYear(), now.getMonth(), 1);
   const all = agenda(), left = all.filter(e => !e.done);
+  const open = undecided();
   const late = left.filter(e => daysLeft(e.date) < 0), soon = left.filter(e => daysLeft(e.date) >= 0);
   const first = new Date(month.getFullYear(), month.getMonth(), 1 - month.getDay());
   const weeks = Math.ceil((month.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7);
@@ -230,6 +249,7 @@ function viewPlan() {
     ${late.length ? `<div class="head"><h2 class="near">過ぎている予定</h2></div>${byDay(late)}` : ''}
     <div class="head"><h2>これからの予定</h2>${soon.length ? `<button class="link" data-do="calendar">${ico('cal')}カレンダーに書き出す</button>` : ''}</div>
     ${soon.length ? byDay(soon) : '<div class="box hintbox">選考中の会社のページから、締切や面接の日を追加できます。</div>'}
+    ${open.length ? `<div class="head"><h2>日程が決まっていない予定</h2></div><ul class="box events" style="margin-top:0">${open.map(e => eventRow(e, e.c, true)).join('')}</ul>` : ''}
   </section>`;
 }
 
@@ -246,7 +266,12 @@ function sheetList() {
 }
 const viewSheets = () => `<section><div class="head" style="margin-top:0"><h2>エントリーシート</h2><button class="btn main" data-sheet="">${ico('plus')}書く</button></div>
     ${sheets().length > 1 ? `<div class="search">${ico('search')}<input id="es-find" type="search" value="${esc(query)}" autocomplete="off" aria-label="設問、回答、会社名で探す" placeholder="設問、回答、会社名で探す"></div>` : ''}
-    <div id="es-list">${sheetList()}</div></section>`;
+    <div id="es-list">${sheetList()}</div>${askedList()}</section>`;
+// 面接の記録から「聞かれたこと」だけを集める。次の面接の前に、まとめて見返せるように
+function askedList() {
+  const list = companies().filter(c => c.status === 'like').flatMap(c => c.notes.flatMap(m => askedIn(m.text).map(q => ({ q, c, m })))).sort((x, y) => (y.m.date || '').localeCompare(x.m.date || ''));
+  return list.length ? `<div class="head"><h2>面接で聞かれたこと</h2><small>${list.length}問</small></div><ul class="box list asked" style="margin-top:0">${list.map(({ q, c, m }) => `<li><button data-memo="${esc(m.id)}" data-id="${esc(c.id)}"><strong>${esc(q)}</strong><span class="sub">${esc(c.name)}${m.title ? `　${esc(m.title)}` : ''}</span></button></li>`).join('')}</ul>` : '';
+}
 
 // カレンダーに入れるのは、進行中の会社の、今日以降の予定だけ
 const withDue = () => agenda().filter(e => !e.done && daysLeft(e.date) >= 0).map(e => ({ id: `${e.c.id}-${e.id}`, name: e.c.name, next: e.title, due: e.date, time: e.time }));
@@ -282,11 +307,11 @@ $('file').onchange = async () => {
   try {
     const got = readBackup(await file.text(), STAGES, REASONS);
     const n = Object.keys(got).length, over = Object.keys(got).filter(id => records[id]).length;
-    if (over && !confirm(`${n}社を読み込みます。そのうち${over}社は、今の記録がファイルの内容で上書きされます。よろしいですか。`)) return;
+    if (over && !confirm(`${n}件を読み込みます。そのうち${over}件は、今の記録がファイルの内容で上書きされます。よろしいですか。`)) return;
     undo = null; asking = null;
     await store.saveAll(got);
     render(true);
-    toast(`${n}社の記録を読み込みました。`);
+    toast(`${n}件の記録を読み込みました。`);
   } catch (e) { toast(e instanceof Error && !e.name.startsWith('Quota') ? e.message : '保存できませんでした。ブラウザの空き容量を確認してください。'); }
 };
 
@@ -313,13 +338,39 @@ function axisSentence(rows, n) {
   if (pass) return `${pass}で見送っている`;
   return '理由が分かれていて、まだ傾向はありません';
 }
+const axisTabs = now => `<div class="seg two-seg">${[['axis', 'わたしの軸'], ['compare', '会社くらべ']].map(([k, t]) => `<a href="#${k}" ${k === now ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+
+// ===== 会社くらべ =====
+// 軸ごとに重みを決め、会社に1〜5点を付けると、点数の順に並ぶ。計算は compare.js
+let grading = null; // 点を付けている会社のid
+async function saveWeights(w) {
+  try { await store.save('w-axis', { kind: 'axis', weights: w }); } catch { toast('保存できませんでした。もう一度操作してください。'); }
+}
+function viewCompare() {
+  const like = companies().filter(c => c.status === 'like' && c.stage !== '終了');
+  if (!like.length) return `<section>${axisTabs('compare')}${empty('star', 'くらべる会社がまだありません', '「さがす」で気になる会社を選ぶと、軸ごとに点を付けてくらべられます。', '<div class="row"><a class="btn main" href="#cards">会社をさがす</a></div>')}</section>`;
+  const w = weights(), ranked = rankCompanies(like, w, REASONS), used = REASONS.filter(a => weightOf(w, a) > 0), scored = ranked.filter(x => x.s.point !== null);
+  const reasons = countReasons(companies()).some(r => r.like + r.pass >= 2);
+  const item = ({ c, s }, i) => `<li class="rank ${grading === c.id ? 'open' : ''}"><button data-open="${esc(c.id)}" aria-expanded="${grading === c.id}">
+      <i class="nth">${s.point === null ? '−' : i + 1}</i>${logo(c.name)}<span><strong>${esc(c.name)}</strong><span class="sub">${s.lack.length ? `<b class="err">必須の「${s.lack.join('」「')}」が低め</b>` : s.done < s.all ? (s.done ? `${s.all}軸のうち${s.done}軸に点を付けた` : '押して点を付ける') : stageChip(c.stage || STAGES[0])}</span></span>
+      <b class="point">${s.point === null ? '' : `${s.point}<small>点</small>`}</b></button>
+      ${grading === c.id ? `<div class="grades">${used.map(a => `<div role="group" aria-label="${a}"><span>${a}${weightOf(w, a) > 1 ? `<small>${WEIGHTS[weightOf(w, a)]}</small>` : ''}</span><span class="five">${[1, 2, 3, 4, 5].map(n => `<button data-score="${a}" data-v="${n}" data-id="${esc(c.id)}" aria-pressed="${c.scores[a] === n}" aria-label="${n}点">${n}</button>`).join('')}</span></div>`).join('')}<p class="sub">1は合わない、3はふつう、5はとても合う。同じ数字をもう一度押すと消えます。</p><a class="link" href="${page(c)}">会社のページを見る</a></div>` : ''}</li>`;
+  return `<section>${axisTabs('compare')}
+    <ul class="box list" style="margin-top:12px">${ranked.map(item).join('')}</ul>
+    ${scored.length > 1 ? `<div class="head"><h2>軸ごとの点数</h2></div><div class="box matrix" tabindex="0" role="region" aria-label="軸ごとの点数の表"><table><thead><tr><td></td>${scored.map(({ c }) => `<th scope="col">${logo(c.name, 'mini-logo')}<span>${esc(c.name)}</span></th>`).join('')}</tr></thead>
+      <tbody>${used.map(a => `<tr><th scope="row">${a}</th>${scored.map(({ c }) => `<td><b class="g${c.scores[a] || 0}">${c.scores[a] || '−'}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="head"><h2>軸の重み</h2>${reasons ? '<button class="link" data-do="suggest">選んだ理由から決める</button>' : ''}</div>
+    <div class="box weights" style="margin-top:0">${REASONS.map(a => `<div role="group" aria-label="${a}の重み"><span>${a}</span><span class="seg">${WEIGHTS.map((t, i) => `<button data-weight="${a}" data-v="${i}" aria-pressed="${weightOf(w, a) === i}">${t}</button>`).join('')}</span></div>`).join('')}</div>
+    <p class="sub" style="margin-top:10px">「重視」は2倍、「必須」は3倍で数えます。必須の軸が2点以下の会社は、合計が高くても後ろに並びます。点数は迷ったときの目安です。</p>
+  </section>`;
+}
 function viewAxis() {
   const judged = companies().filter(c => (c.status === 'like' || c.status === 'pass') && c.reasons.length);
   const rows = countReasons(judged).sort((a, b) => (b.like + b.pass) - (a.like + a.pass));
   const max = Math.max(1, ...rows.flatMap(r => [r.like, r.pass]));
   const words = companies().filter(c => c.why && (c.status === 'like' || c.status === 'pass'));
-  if (!judged.length && !words.length) return empty('heart', 'まだ軸は見えていません', '会社を「気になる」「見送り」に分けて理由を残すと、自分が何で選んでいるかがここにまとまります。', '<div class="row"><a class="btn main" href="#cards">会社をさがす</a></div>');
-  return `<section><div class="box pad" style="margin-top:0"><p class="sub">あなたの就活の軸</p><h2 class="answer">${axisSentence(rows, judged.length)}</h2>
+  if (!judged.length && !words.length) return axisTabs('axis') + empty('heart', 'まだ軸は見えていません', '会社を「気になる」「見送り」に分けて理由を残すと、自分が何で選んでいるかがここにまとまります。', '<div class="row"><a class="btn main" href="#cards">会社をさがす</a></div>');
+  return `<section>${axisTabs('axis')}<div class="box pad"><p class="sub">あなたの就活の軸</p><h2 class="answer">${axisSentence(rows, judged.length)}</h2>
       <p class="sub">${judged.length < 5 ? `理由を付けた会社は${judged.length}社です。5社くらいまでは目安として見てください。` : `理由を付けた${judged.length}社の集計です。`}</p></div>
     <div class="box pad"><div class="legend"><span>見送った理由</span><span></span><span>気になった理由</span></div>
     ${rows.map(r => `<div class="bar"><span class="l"><i style="width:${r.pass / max * 80}%"></i><b>${r.pass}</b></span><span class="n">${r.name}</span><span class="r"><i style="width:${r.like / max * 80}%"></i><b>${r.like}</b></span></div>`).join('')}</div>
@@ -337,7 +388,7 @@ function axisText() {
 
 // ===== 描画 =====
 // URLの # の後ろで画面を決める。会社ごとの画面は #c-会社のid（idの - は _ に変えてある）
-const VIEWS = { cards: viewCards, board: viewBoard, plan: viewPlan, es: viewSheets, axis: viewAxis, data: viewData };
+const VIEWS = { cards: viewCards, board: viewBoard, plan: viewPlan, es: viewSheets, axis: viewAxis, compare: viewCompare, data: viewData };
 function route() {
   const name = location.hash.slice(1);
   if (name.startsWith('c-') && records) { const c = find(name.slice(2).replace('_', '-')); return c ? { name: 'board', c } : { name: 'board' }; }
@@ -368,7 +419,7 @@ function render(force) {
   if (slid && main.querySelector('.filter')) main.querySelector('.filter').scrollLeft = slid;
   if (open && main.querySelector('details')) main.querySelector('details').open = true;
   if (focusId && main.contains($(focusId))) $(focusId).focus({ preventScroll: true });
-  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + now.name));
+  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + (now.name === 'compare' ? 'axis' : now.name)));
   const card = $('card');
   if (card) enableSwipe(card);
 }
@@ -407,7 +458,7 @@ function enableSwipe(card) {
 }
 
 // ===== 追加と編集 =====
-const FIELDS = ['name', 'biz', 'place', 'url', 'mypage', 'note'];
+const FIELDS = ['name', 'field', 'biz', 'place', 'url', 'mypage', 'note'];
 function openEdit(id) {
   if (!records) return;
   editing = id;
@@ -469,10 +520,10 @@ function openEvent(id, item) {
 $('event-form').addEventListener('submit', e => {
   e.preventDefault();
   const title = $('v-title').value.trim(), date = $('v-date').value;
-  if (!title || !isDate(date)) { $('v-err').hidden = false; return; }
+  if (!title || (date && !isDate(date))) { $('v-err').hidden = false; return; }
   const events = find(target.id).events, old = events.find(x => x.id === target.item);
   $('event').close();
-  save(target.id, { events: put(events, { id: target.item || shortId(), date, time: $('v-time').value, title, done: old ? old.done : false }) });
+  save(target.id, { events: put(events, { id: target.item || shortId(), date, time: date ? $('v-time').value : '', title, done: old ? old.done : false }) });
 });
 $('v-del').onclick = () => { $('event').close(); save(target.id, { events: find(target.id).events.filter(x => x.id !== target.item) }); };
 
@@ -522,6 +573,7 @@ const actions = {
   like: () => decide('like'),
   pass: () => decide('pass'),
   later: () => { undo = null; save(deck()[0].id, { later: Date.now() }); },
+  suggest: () => { saveWeights(suggestWeights(countReasons(companies()), weights())); toast('理由に多く挙げた軸を「重視」にしました。'); },
   undo: () => { const u = undo; if (!u) return; undo = null; asking = null; putBack(u.id, u.before).then(() => render(true)); },
   next: () => { asking = null; render(true); scrollTo(0, 0); },
   add: () => openEdit(null),
@@ -558,6 +610,10 @@ main.addEventListener('click', e => {
   else if (d.dup) openSheet('', { ...records[d.dup], company: '' });
   else if (d.copy) navigator.clipboard.writeText(records[d.copy].a).then(() => toast('回答をコピーしました。'), () => toast('コピーできませんでした。'));
   else if (d.back) save(d.back, { status: 'deck', later: 0 });
+  else if (d.grade) { grading = d.grade; location.hash = 'compare'; }
+  else if (d.open) { grading = grading === d.open ? null : d.open; render(true); }
+  else if (d.weight) saveWeights({ ...weights(), [d.weight]: Number(d.v) });
+  else if (d.score) { const c = find(d.id), scores = { ...c.scores }; scores[d.score] === Number(d.v) ? delete scores[d.score] : scores[d.score] = Number(d.v); save(d.id, { scores }); } // 同じ数字をもう一度押すと消す
   else if (d.ask) { asking = d.ask; location.hash = 'cards'; }
   else if (d.reason) {
     b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
@@ -568,7 +624,8 @@ main.addEventListener('change', e => {
   if (e.target.dataset.check) { const c = find(e.target.dataset.id); save(c.id, { events: c.events.map(x => (x.id === e.target.dataset.check ? { ...x, done: e.target.checked } : x)) }); }
   if (e.target.id === 'why' && asking) save(asking, { why: e.target.value.trim() });
 });
-main.addEventListener('input', e => { if (e.target.id === 'es-find') { query = e.target.value.trim(); $('es-list').innerHTML = sheetList(); } });
+main.addEventListener('change', e => { if (e.target.id === 'co-sort') { sortBy = e.target.value; $('co-list').innerHTML = boardList(); } });
+main.addEventListener('input', e => { if (e.target.id === 'co-find') { word = e.target.value.trim(); $('co-list').innerHTML = boardList(); } if (e.target.id === 'es-find') { query = e.target.value.trim(); $('es-list').innerHTML = sheetList(); } });
 // PCでは、かんばんのカードを別の段階へドラッグできる
 main.addEventListener('dragstart', e => { const card = e.target.closest?.('.mini'); if (card) e.dataTransfer.setData('text/plain', card.dataset.id); });
 main.addEventListener('dragover', e => { if (e.target.closest?.('.lane')) e.preventDefault(); });
