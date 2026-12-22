@@ -112,13 +112,58 @@ function viewBoard() {
       ${c.due && !done(c) ? `<b class="days ${daysLeft(c.due) <= 3 ? 'near' : ''}">${dueText(c.due)}</b>` : ''}
       <select id="st-${esc(c.id)}" data-stage="${esc(c.id)}" aria-label="${esc(c.name)}の段階">${STAGES.map(s => `<option ${s === c.stage ? 'selected' : ''}>${s}</option>`).join('')}</select>
       <button data-edit="${esc(c.id)}" aria-label="${esc(c.name)}を編集">編集</button>
+      ${c.due && !done(c) ? `<a class="cal" href="${esc(googleCalendarUrl(c))}" target="_blank" rel="noopener" aria-label="${esc(c.name)}の締切をGoogleカレンダーに入れる">Googleカレンダーに入れる</a>` : ''}
       <button class="plain" data-ask="${esc(c.id)}" aria-label="${esc(c.name)}を選んだ理由">理由${c.reasons.length ? `：${c.reasons.map(esc).join('、')}` : 'を付ける'}</button>
     </li>`).join('')}</ul>
+    ${withDue().length ? `<div class="row"><button data-do="calendar">締切をカレンダーに入れる（${withDue().length}件）</button></div>` : ''}
     ${pass.length ? `<details><summary>見送った会社（${pass.length}社）</summary><ul class="list">${pass.map(c => `<li>
       <div class="who"><strong>${esc(c.name)}</strong><span>${esc([c.reasons.join('、'), c.why].filter(Boolean).join('：')) || '理由は未記入'}</span></div>
       <button data-back="${esc(c.id)}" aria-label="${esc(c.name)}をカードに戻す">カードに戻す</button></li>`).join('')}</ul></details>` : ''}
   </section>`;
 }
+
+// カレンダーに入れるのは、進行中の会社の、今日以降の締切だけ
+const withDue = () => companies().filter(c => c.status === 'like' && c.due && daysLeft(c.due) >= 0 && c.stage !== '終了' && c.stage !== '内定');
+
+// ===== 記録の画面 =====
+const BACKUP_AT = 'jikulog-backup-at'; // 最後に書き出した日時
+function lastBackup() {
+  let at = 0;
+  try { at = Number(localStorage.getItem(BACKUP_AT)); } catch {}
+  if (!at) return 'まだ書き出していません';
+  const days = Math.floor((Date.now() - at) / 86400000);
+  return days < 1 ? '24時間以内に書き出しています' : `最後に書き出したのは${days}日前です`;
+}
+function viewData() {
+  const n = Object.keys(records).length;
+  return `<section><h2 class="big">${n ? lastBackup() : '記録はまだありません'}</h2>
+    <p class="lead">記録はこのブラウザの中だけにあります。週に1回ほど書き出しておくと、機種変更や履歴の削除があっても元に戻せます。</p>
+    <div class="row"><button class="main" data-do="export" ${n ? '' : 'disabled'}>記録を書き出す</button><button data-do="import">記録を読み込む</button></div>
+    <h3>別の端末に移すとき</h3>
+    <p>書き出したファイルを自分宛てにメールやクラウドで送り、移したい端末で「記録を読み込む」から選びます。読み込んだ会社は上書きされ、ファイルにない会社はそのまま残ります。</p>
+    <p>ファイルには、会社名、理由、メモがそのまま入ります。ほかの人に渡さないでください。</p>
+    <h3>記録の扱い</h3>
+    <p>${esc(store?.where || '')}</p>
+    <p>ページの配信にCloudflare、文字の表示にGoogle Fontsを使っています。そのとき、IPアドレスなどの接続情報がそれぞれの会社に届きます。「Googleカレンダーに入れる」を押したときだけ、会社名と予定がGoogleに送られます。</p>
+    <h3>会社の情報について</h3>
+    <p>最初から入っているカードは、公開されている会社概要を2026年12月22日に確認し、短くまとめたものです。各社とは関係のない個人が作っています。応募の前に、必ず公式サイトを見てください。</p>
+    ${/^https:\/\//.test(CONTACT_URL) ? `<p><a class="btn" href="${esc(CONTACT_URL)}" target="_blank" rel="noopener">問い合わせ</a></p>` : ''}
+  </section>`;
+}
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  $('file').value = ''; // 同じファイルをもう一度選べるように
+  if (!file) return;
+  try {
+    const got = readBackup(await file.text(), STAGES, REASONS);
+    const n = Object.keys(got).length, over = Object.keys(got).filter(id => records[id]).length;
+    if (over && !confirm(`${n}社を読み込みます。そのうち${over}社は、今の記録がファイルの内容で上書きされます。よろしいですか。`)) return;
+    undo = null; asking = null;
+    await store.saveAll(got);
+    render(true);
+    toast(`${n}社の記録を読み込みました。`);
+  } catch (e) { toast(e instanceof Error && !e.name.startsWith('Quota') ? e.message : '保存できませんでした。ブラウザの空き容量を確認してください。'); }
+};
 
 // ===== 軸の画面 =====
 // 理由ごとに「気になる」と「見送り」で何回選ばれたかを数える
@@ -165,7 +210,7 @@ function axisText() {
 }
 
 // ===== 描画 =====
-const route = () => ['cards', 'board', 'axis'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'cards';
+const route = () => ['cards', 'board', 'axis', 'data'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'cards';
 let drawn = '';
 function render(force) {
   if (!records || dragging) return;
@@ -175,7 +220,7 @@ function render(force) {
   drawn = key;
   const focusId = document.activeElement?.id;
   const open = main.querySelector('details')?.open;
-  main.innerHTML = { cards: viewCards, board: viewBoard, axis: viewAxis }[route()]();
+  main.innerHTML = { cards: viewCards, board: viewBoard, axis: viewAxis, data: viewData }[route()]();
   if (open && main.querySelector('details')) main.querySelector('details').open = true;
   if (focusId && main.contains($(focusId))) $(focusId).focus({ preventScroll: true });
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + route()));
@@ -270,6 +315,15 @@ const actions = {
   next: () => { asking = null; render(true); },
   add: () => openEdit(null),
   bulk: () => $('bulk').showModal(),
+  calendar: () => { download('jikulog-shimekiri.ics', 'text/calendar;charset=utf-8', makeCalendar(withDue())); toast('保存したファイルを開くと、カレンダーに入ります。'); },
+  import: () => $('file').click(),
+  export: () => {
+    const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('');
+    download(`jikulog-${day}.json`, 'application/json', makeBackup(records));
+    try { localStorage.setItem(BACKUP_AT, Date.now()); } catch {}
+    render(true);
+    toast('記録をファイルに書き出しました。');
+  },
   copy: async () => {
     try { await navigator.clipboard.writeText(axisText()); toast('コピーしました。'); }
     catch { toast('コピーできませんでした。'); }

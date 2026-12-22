@@ -69,6 +69,9 @@ textarea{resize:vertical}::placeholder{color:#6b6750;opacity:1}
 option{background:#fff;color:#17150a}
 details{margin-top:26px}summary{cursor:pointer;font-weight:700;padding:10px 0}details .list{margin-top:6px}
 
+.cal{color:inherit;font-size:15px;padding:8px 0;flex-basis:100%;text-underline-offset:4px}
+#main h3+p,#main p+p{margin-top:8px}
+
 /* 軸 */
 .bars{margin-top:24px}
 .bar,.legend{display:grid;grid-template-columns:minmax(0,1fr) 7em minmax(0,1fr);align-items:center;gap:10px}

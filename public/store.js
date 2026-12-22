@@ -34,6 +34,7 @@ function cloudStore(db, uid, onData, onProblem) {
     where: '記録はあなた専用の場所に保存され、企業や大学には送られません。',
     save: (id, rec) => inOrder(id, () => col.doc(id).set(rec)),
     remove: id => inOrder(id, () => col.doc(id).delete()),
+    saveAll: recs => Promise.all(Object.entries(recs).map(([id, rec]) => inOrder(id, () => col.doc(id).set(rec)))),
   };
 }
 
@@ -51,5 +52,6 @@ function localStore(onData, onProblem) {
     where,
     save: (id, rec) => { all[id] = rec; return flush(); },
     remove: id => { delete all[id]; return flush(); },
+    saveAll: recs => { Object.assign(all, recs); return flush(); }, // 読み込みのときに、まとめて重ねる
   };
 }

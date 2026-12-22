@@ -3,8 +3,19 @@
 <head>
 <meta charset="utf-8">
 <title>ジクログ</title>
-<meta name="claude:search" content="就活の企業カードを1社ずつスワイプして「気になる」「見送り」に分け、選んだ理由を残すアプリ。理由を集計して自分の就活の軸を表示し、選考の段階と締切も管理する。会社は自分で追加できる。蛍光ペンの黄色い画面に白い企業カードが重なる見た目。就活管理、企業研究ノート、スワイプ式の就活アプリ。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="企業カードを「気になる」「見送り」に分けて、理由から自分の就活の軸を見つけるアプリ。締切も1か所で管理できます。">
+<meta name="theme-color" content="#ffdf3d">
+<!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="ジクログ">
+<meta property="og:description" content="企業カードをめくって、理由から就活の軸を見つける。締切も1か所で。登録なし、無料。">
+<meta property="og:url" content="/">
+<meta property="og:image" content="/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,7 +23,7 @@
 <header>
   <h1>ジクログ</h1>
   <nav aria-label="画面の切り替え">
-    <a href="#cards">めくる</a><a href="#board">選考</a><a href="#axis">軸</a>
+    <a href="#cards">めくる</a><a href="#board">選考</a><a href="#axis">軸</a><a href="#data">記録</a>
   </nav>
   <button id="add" class="dark">会社を追加</button>
 </header>
@@ -62,8 +73,13 @@
   </form>
 </dialog>
 
+<!-- 読み込むファイルを選ぶ欄。「記録」画面のボタンから開く -->
+<input id="file" type="file" accept=".json,application/json" hidden>
+
+<script src="contact.js"></script>
 <script src="companies.js"></script>
 <script src="store.js"></script>
+<script src="transfer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
