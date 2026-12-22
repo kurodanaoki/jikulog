@@ -3,45 +3,45 @@
 <head>
 <meta charset="utf-8">
 <!-- ここに書いていない場所の部品は読み込まない、という安全設定 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
 <title>ジクログ</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="企業カードを「気になる」「見送り」に分けて、理由から自分の就活の軸を見つけるアプリ。締切も1か所で管理できます。">
-<meta name="theme-color" content="#ffdf3d">
+<meta name="theme-color" content="#ffffff">
 <!-- LINEなどで送ったときの紹介。URLは tools/set-url.mjs で書き込む -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="ジクログ">
-<meta property="og:description" content="企業カードをめくって、理由から就活の軸を見つける。締切も1か所で。登録なし、無料。">
+<meta property="og:description" content="気になる会社と理由を残して、就活の軸を見つける。締切も選考も1か所で。登録なし、無料。">
 <meta property="og:url" content="https://kurodanaoki.github.io/jikulog/">
 <meta property="og:image" content="https://kurodanaoki.github.io/jikulog/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1><a href="#cards">ジクログ</a></h1>
-  <a id="gear" href="#data" aria-label="記録と設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></a>
-  <button id="add" class="dark">会社を追加</button>
-</header>
-<nav aria-label="画面の切り替え">
-  <a href="#cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h11v14H8zM5 7v14h11"/></svg>めくる</a>
-  <a href="#board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z"/></svg>選考</a>
-  <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5"/></svg>予定</a>
-  <a href="#es"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 1-5L16 4l4 4L10 18zM5 21h14"/></svg>ES</a>
-  <a href="#axis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M12 7h7M12 12h4M12 17h8M12 7H7M12 12H4M12 17H8"/></svg>軸</a>
-</nav>
+<header><div class="bar-in">
+  <h1><a href="#cards"><img src="icon.svg" alt="" width="26" height="26">ジクログ</a></h1>
+  <nav aria-label="画面の切り替え">
+    <a href="#cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 4.500h11v13h-11zM5 8v12.500h10.500"/></svg>さがす</a>
+    <a href="#board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500h16v11H4zM9 8.500V6a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 6v2.500M4 13h16"/></svg>選考</a>
+    <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 6h15v13.500h-15zM4.500 10.500h15M8.500 3.500V7M15.500 3.500V7"/></svg>予定<span id="due"></span></a>
+    <a href="#es"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h3.500"/></svg>ES</a>
+    <a href="#axis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500V13M10 19.500V5M15 19.500V9.500M20 19.500v-4"/></svg>軸</a>
+  </nav>
+  <button id="add" class="icon" aria-label="会社を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a id="gear" class="icon" href="#data" aria-label="記録と設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.500h7M16 7.500h4M4 16.500h4M13 16.500h7M13.500 5a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5ZM10.500 14a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5Z"/></svg></a>
+</div></header>
 
 <main id="main"><p class="lead">記録を読み込んでいます。</p></main>
-<p id="where" class="foot"></p>
+<p id="where" class="foot" role="contentinfo"></p>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <!-- 会社の追加と編集で同じフォームを使う -->
 <dialog id="edit" aria-labelledby="edit-title">
   <form id="form" novalidate>
+    <button type="button" class="x icon" id="f-cancel" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <h2 id="edit-title">会社を追加</h2>
     <label for="f-name">会社名</label>
     <input id="f-name" autocomplete="off" maxlength="80">
@@ -57,17 +57,14 @@
     <p class="hint">IDやパスワードは書かないでください。このアプリは暗号化しません。</p>
     <label for="f-note">メモ</label>
     <textarea id="f-note" rows="3" maxlength="1000"></textarea>
-    <div class="row">
-      <button class="blue" type="submit">保存</button>
-      <button type="button" id="f-cancel">やめる</button>
-      <button type="button" id="f-del" class="plain">この会社を消す</button>
-    </div>
+    <div class="end"><button class="btn main wide" type="submit">保存</button><button type="button" id="f-del" class="danger">この会社を削除</button></div>
   </form>
 </dialog>
 
 <!-- 予定（締切、面接など） -->
 <dialog id="event" aria-labelledby="event-title">
   <form id="event-form" novalidate>
+    <button type="button" class="x icon" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <h2 id="event-title">予定</h2>
     <label for="v-title">内容</label>
     <input id="v-title" list="v-kinds" autocomplete="off" maxlength="60" placeholder="例：ES締切">
@@ -77,13 +74,14 @@
       <div><label for="v-time">時刻（なくてもよい）</label><input id="v-time" type="time"></div>
     </div>
     <p id="v-err" class="err" hidden>内容と日付を入れてください。</p>
-    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="v-del" class="plain">この予定を消す</button></div>
+    <div class="end"><button class="btn main wide" type="submit">保存</button><button type="button" id="v-del" class="danger">この予定を削除</button></div>
   </form>
 </dialog>
 
 <!-- 面接などの記録 -->
 <dialog id="memo" aria-labelledby="memo-title">
   <form id="memo-form" novalidate>
+    <button type="button" class="x icon" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <h2 id="memo-title">面接・説明会の記録</h2>
     <div class="two">
       <div><label for="m-title">見出し</label><input id="m-title" autocomplete="off" maxlength="60" placeholder="例：一次面接"></div>
@@ -91,13 +89,14 @@
     </div>
     <label for="m-text">内容</label>
     <textarea id="m-text" rows="11" maxlength="3000"></textarea>
-    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="m-del" class="plain">この記録を消す</button></div>
+    <div class="end"><button class="btn main wide" type="submit">保存</button><button type="button" id="m-del" class="danger">この記録を削除</button></div>
   </form>
 </dialog>
 
 <!-- エントリーシート -->
 <dialog id="sheet" aria-labelledby="sheet-title">
   <form id="sheet-form" novalidate>
+    <button type="button" class="x icon" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <h2 id="sheet-title">ESの回答</h2>
     <label for="e-q">設問</label>
     <textarea id="e-q" rows="2" maxlength="300" placeholder="例：学生時代に最も力を入れたことを教えてください。"></textarea>
@@ -108,17 +107,18 @@
     <label for="e-a">回答</label>
     <textarea id="e-a" rows="10" maxlength="5000"></textarea>
     <p id="e-count" class="count" role="status"></p>
-    <div class="row"><button class="blue" type="submit">保存</button><button type="button" data-close>やめる</button><button type="button" id="e-del" class="plain">この回答を消す</button></div>
+    <div class="end"><button class="btn main wide" type="submit">保存</button><button type="button" id="e-del" class="danger">この回答を削除</button></div>
   </form>
 </dialog>
 
 <!-- 会社名の一括追加 -->
 <dialog id="bulk" aria-labelledby="bulk-title">
   <form id="bulk-form" novalidate>
+    <button type="button" class="x icon" id="b-cancel" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <h2 id="bulk-title">会社名をまとめて追加</h2>
     <label for="b-names">1行に1社ずつ</label>
     <textarea id="b-names" rows="7" placeholder="株式会社〇〇&#10;△△株式会社"></textarea>
-    <div class="row"><button class="blue" type="submit">カードにする</button><button type="button" id="b-cancel">やめる</button></div>
+    <div class="end"><button class="btn main wide" type="submit">追加</button></div>
   </form>
 </dialog>
 
