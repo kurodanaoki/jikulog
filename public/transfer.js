@@ -3,6 +3,8 @@
 
 const BACKUP_KIND = 'jikulog-backup';
 const ENDS = ['落ちた', '辞退した', 'その他']; // 選考の終わり方
+const COURSES = ['インターン', '本選考'];         // 選考の区分。付けていない記録もある
+const TYPES = ['ガクチカ', '自己PR', '志望動機', 'その他']; // ESの設問の型。付けていなければ、設問の文から推す
 
 // 端末の中の記録は、一部だけ形が壊れていることがある。1件のせいで全部が開けなくならないように、使えない所だけを空にする
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -14,7 +16,7 @@ function mend(all) {
   for (const [id, r] of Object.entries(all)) {
     if (!isObject(r)) continue;
     const rec = out[id] = { ...r };
-    if (id.startsWith('e-')) Object.assign(rec, { q: word(r.q), a: word(r.a), company: word(r.company) });
+    if (id.startsWith('e-')) Object.assign(rec, { q: word(r.q), a: word(r.a), company: word(r.company), ...('sent' in r && { sent: day(r.sent) }) });
     if (/^[sc]-/.test(id)) for (const f of ['name', 'field', 'biz', 'place', 'url', 'mypage', 'note', 'why', 'stage']) if (f in r && typeof r[f] !== 'string') delete rec[f];
     if (id.startsWith('c-')) rec.name ||= '名前のない会社';
     if ('events' in r) rec.events = rows(r.events, x => ({ time: isTime(x.time) ? x.time : '' }));
@@ -53,7 +55,8 @@ function readBackup(text, stages, reasons) {
   for (const [id, r] of Object.entries(data.records)) {
     if (/^e-[a-z0-9]{1,40}$/.test(id) && r && typeof r === 'object') { // エントリーシート
       const es = { kind: 'es', q: text_(r.q, 300), a: text_(r.a, 5000), company: /^[sc]-[a-z0-9]{1,40}$/.test(r.company) ? r.company : '',
-        limit: Number.isInteger(r.limit) && r.limit > 0 && r.limit <= 5000 ? r.limit : 0, at: Number.isFinite(r.at) ? r.at : 0 };
+        limit: Number.isInteger(r.limit) && r.limit > 0 && r.limit <= 5000 ? r.limit : 0, at: Number.isFinite(r.at) ? r.at : 0,
+        ...(TYPES.includes(r.type) && { type: r.type }), ...(isDate(r.sent) && { sent: r.sent }) };
       if (es.q || es.a) all[id] = es;
       continue;
     }
@@ -73,6 +76,7 @@ function readBackup(text, stages, reasons) {
     rec.reasons = Array.isArray(r.reasons) ? reasons.filter(x => r.reasons.includes(x)) : [];
     if (Number.isInteger(r.rate) && r.rate >= 1 && r.rate <= 5) rec.rate = r.rate;
     if (r.scores && typeof r.scores === 'object') rec.scores = numbers(r.scores, 1, 5);
+    if (COURSES.includes(r.course)) rec.course = r.course;
     if (rec.stage === '終了' && ENDS.includes(r.end)) rec.end = r.end;
     if (r.events) rec.events = items(r.events, 500, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
     if (r.notes) rec.notes = items(r.notes, 500, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 10000) }));

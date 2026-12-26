@@ -29,8 +29,9 @@ function suggestWeights(rows, weights) {
   return Object.fromEntries(rows.map(r => [r.name, [0, 3].includes(weightOf(weights, r.name)) ? weightOf(weights, r.name) : most >= 2 && r.like + r.pass >= Math.max(2, most / 2) ? 2 : 1]));
 }
 
-// 面接の記録の「【聞かれたこと】」の下に書いた行を取り出す
-function askedIn(text) {
-  const part = String(text || '').split('【聞かれたこと】')[1];
+// 面接の記録から、「【聞かれたこと】」のような見出しの下に書いた行を取り出す
+function partOf(text, title) {
+  const part = String(text || '').split(`【${title}】`)[1];
   return part ? part.split('【')[0].split('\n').map(s => s.replace(/^[\s・\-*]+/, '').trim()).filter(Boolean) : [];
 }
+const askedIn = text => partOf(text, '聞かれたこと');

@@ -23,113 +23,135 @@
 </head>
 <body>
 <header><div class="bar-in">
-  <h1><a href="#"><img src="icon.svg" alt="" width="26" height="26">ジクログ</a></h1>
+  <a class="brand" href="#"><img src="icon.svg" alt="" width="26" height="26">ジクログ</a>
+  <a id="back" href="#board" hidden></a>
+  <h1 id="title">ジクログ</h1><span id="today"></span>
   <nav aria-label="画面の切り替え">
-    <a href="#cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 4.500h11v13h-11zM5 8v12.500h10.500"/></svg>さがす</a>
     <a href="#board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.500h16v11H4zM9 8.500V6a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 6v2.500M4 13h16"/></svg>選考</a>
     <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 6h15v13.500h-15zM4.500 10.500h15M8.500 3.500V7M15.500 3.500V7"/></svg>予定<span id="due"></span></a>
     <a href="#es"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8.500h6M9 12h6M9 15.500h3.500"/></svg>ES</a>
+    <a href="#cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 4.500h11v13h-11zM5 8v12.500h10.500"/></svg>さがす</a>
     <a href="#axis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500V13M10 19.500V5M15 19.500V9.500M20 19.500v-4"/></svg>軸</a>
   </nav>
-  <button id="add" class="icon" aria-label="会社を追加"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="find" class="icon" aria-label="会社を探す" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5a6 6 0 1 1 0 12 6 6 0 0 1 0-12ZM15.500 15.500 20 20"/></svg></button>
+  <button id="add" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span></span></button>
   <a id="gear" class="icon" href="#data" aria-label="記録と設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.500h7M16 7.500h4M4 16.500h4M13 16.500h7M13.500 5a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5ZM10.500 14a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5Z"/></svg></a>
 </div></header>
 
 <main id="main" tabindex="-1"><p class="lead">記録を読み込んでいます。</p></main>
-<p id="where" class="foot" role="contentinfo"></p>
+<p id="where" class="foot" role="contentinfo" hidden></p>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <!-- 入力の窓。どれも .kept（書きかけを戻した知らせ）と .err（間違いの知らせ）を持つ。開け閉めは app.js の openWin と closeWin -->
-<!-- 会社の追加と編集で同じフォームを使う -->
+<!-- .pick は選ぶボタンの列。押すと data-for の欄に値が入る -->
+<!-- 会社の追加と編集で同じフォームを使う。.fresh は追加のときだけ出す -->
 <dialog id="edit" aria-labelledby="edit-title">
   <form id="form" novalidate>
-    <button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <h2 id="edit-title">会社を追加</h2>
+    <div class="win-bar"><button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="edit-title">会社を追加</h2></div>
     <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
     <label for="f-name">会社名</label>
-    <input id="f-name" autofocus autocomplete="off" maxlength="80">
-    <label for="f-field">業界</label>
-    <input id="f-field" list="f-fields" autocomplete="off" maxlength="40" placeholder="例：ソフトウェア">
-    <datalist id="f-fields"><option>ソフトウェア</option><option>Webサービス</option><option>システム開発</option><option>ゲーム</option><option>通信</option><option>メーカー</option><option>広告・制作</option><option>コンサルティング</option><option>商社</option><option>金融</option><option>小売・サービス</option><option>公務・教育</option></datalist>
-    <label for="f-biz">何をしている会社か</label>
-    <textarea id="f-biz" rows="2" maxlength="300"></textarea>
-    <div class="two">
-      <div><label for="f-place">勤務地</label><input id="f-place" autocomplete="off" maxlength="60"></div>
-      <div><label for="f-url">採用ページのURL</label><input id="f-url" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400"></div>
+    <input id="f-name" class="big" autofocus autocomplete="off" maxlength="80">
+    <div class="fresh">
+      <p class="label" id="l-stage">いまの段階</p>
+      <div class="pick even" data-for="f-stage" role="group" aria-labelledby="l-stage"><button type="button" data-v="気になる">気になる</button><button type="button" data-v="応募準備">応募準備</button><button type="button" data-v="書類提出済み">書類提出</button><button type="button" data-v="面接中">面接中</button></div>
+      <input type="hidden" id="f-stage">
+      <p class="label" id="l-kind">次の予定</p>
+      <div class="pick even" data-for="f-kind" role="group" aria-labelledby="l-kind"><button type="button" data-v="ES締切">ES締切</button><button type="button" data-v="Webテスト締切">Webテスト</button><button type="button" data-v="面接">面接</button><button type="button" data-v="会社説明会">説明会</button></div>
+      <input type="hidden" id="f-kind">
+      <div id="f-when" hidden><div class="two">
+        <div><label for="f-date">日付（未定なら空）</label><input id="f-date" type="date"></div>
+        <div><label for="f-time">時刻（任意）</label><input id="f-time" type="time"></div>
+      </div><div class="clash"></div></div>
     </div>
-    <label for="f-mypage">マイページのURL</label>
-    <input id="f-mypage" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400">
-    <p class="hint">IDやパスワードは書かないでください。このアプリは暗号化しません。</p>
-    <label for="f-note">メモ</label>
-    <textarea id="f-note" rows="3" maxlength="1000"></textarea>
+    <details id="f-more"><summary>くわしく（業界、勤務地、URL、メモ）</summary>
+      <div class="two">
+        <div><label for="f-field">業界</label><input id="f-field" list="f-fields" autocomplete="off" maxlength="40" placeholder="例：ソフトウェア"></div>
+        <div><label for="f-place">勤務地</label><input id="f-place" autocomplete="off" maxlength="60"></div>
+      </div>
+      <datalist id="f-fields"><option>ソフトウェア</option><option>Webサービス</option><option>システム開発</option><option>ゲーム</option><option>通信</option><option>メーカー</option><option>広告・制作</option><option>コンサルティング</option><option>商社</option><option>金融</option><option>小売・サービス</option><option>公務・教育</option></datalist>
+      <label for="f-biz">何をしている会社か</label>
+      <textarea id="f-biz" rows="2" maxlength="300"></textarea>
+      <label for="f-mypage">マイページのURL</label>
+      <input id="f-mypage" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400">
+      <p class="hint">IDやパスワードは書かないでください。このアプリは暗号化しません。</p>
+      <label for="f-url">採用ページのURL</label>
+      <input id="f-url" type="url" inputmode="url" autocomplete="off" placeholder="https://" maxlength="400">
+      <label for="f-note">メモ</label>
+      <textarea id="f-note" rows="3" maxlength="1000"></textarea>
+    </details>
     <button type="button" id="f-del" class="danger">この会社を削除</button>
-    <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">保存</button></div>
+    <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">保存</button><div class="fresh others"><button type="submit" id="f-deck" class="link">迷うので「さがす」に入れる</button><button type="button" id="f-bulk" class="link">まとめて追加</button></div></div>
   </form>
 </dialog>
 
-<!-- 予定（締切、面接など） -->
+<!-- 予定（締切、面接など）。#v-co は、会社のページ以外から足すときだけ出す -->
 <dialog id="event" aria-labelledby="event-title">
   <form id="event-form" novalidate>
-    <button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <h2 id="event-title">予定</h2>
+    <div class="win-bar"><button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="event-title">予定</h2></div>
     <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
+    <div id="v-who"><label for="v-co">会社</label><select id="v-co"></select></div>
     <label for="v-title">内容</label>
-    <input id="v-title" autofocus list="v-kinds" autocomplete="off" maxlength="60" placeholder="例：ES締切">
-    <datalist id="v-kinds"><option>ES締切</option><option>Webテスト締切</option><option>会社説明会</option><option>インターン</option><option>グループディスカッション</option><option>一次面接</option><option>二次面接</option><option>最終面接</option><option>結果の連絡</option><option>内定承諾の期限</option></datalist>
+    <input id="v-title" autofocus autocomplete="off" maxlength="60" placeholder="例：ES締切">
+    <div class="pick flow" data-for="v-title" role="group" aria-label="よくある内容"><button type="button" data-v="ES締切">ES締切</button><button type="button" data-v="Webテスト締切">Webテスト締切</button><button type="button" data-v="会社説明会">会社説明会</button><button type="button" data-v="グループディスカッション">グループディスカッション</button><button type="button" data-v="一次面接">一次面接</button><button type="button" data-v="二次面接">二次面接</button><button type="button" data-v="最終面接">最終面接</button><button type="button" data-v="結果の連絡">結果の連絡</button><button type="button" data-v="内定承諾の期限">内定承諾の期限</button></div>
     <div class="two">
       <div><label for="v-date">日付（未定なら空）</label><input id="v-date" type="date"></div>
       <div><label for="v-time">時刻（任意）</label><input id="v-time" type="time"></div>
     </div>
-    <button type="button" id="v-del" class="danger">この予定を削除</button>
+    <div class="clash"></div>
+    <div class="foot-row"><button type="button" id="v-del" class="danger">この予定を削除</button><a id="v-google" class="link" target="_blank" rel="noopener">Googleカレンダーに入れる</a></div>
     <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">保存</button></div>
   </form>
 </dialog>
 
-<!-- 面接などの記録 -->
-<dialog id="memo" aria-labelledby="memo-title">
+<!-- 面接などの記録。長い文を書く窓（.write）は、スマホでは画面いっぱいに開く -->
+<dialog id="memo" class="write" aria-labelledby="memo-title">
   <form id="memo-form" novalidate>
-    <button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <h2 id="memo-title">面接・説明会の記録</h2>
+    <div class="win-bar"><button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="memo-title" tabindex="-1">面接・説明会の記録</h2><button class="save" type="submit">保存</button></div>
+    <p class="err" role="alert"></p>
     <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
-    <div class="two">
+    <div class="side"><div class="two">
       <div><label for="m-title">見出し</label><input id="m-title" autofocus autocomplete="off" maxlength="60" placeholder="例：一次面接"></div>
       <div><label for="m-date">日付</label><input id="m-date" type="date"></div>
-    </div>
-    <label for="m-text">内容</label>
-    <textarea id="m-text" rows="11" maxlength="10000"></textarea>
-    <button type="button" id="m-del" class="danger">この記録を削除</button>
-    <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">保存</button></div>
+    </div></div>
+    <label for="m-text" class="sr">内容</label>
+    <textarea id="m-text" class="paper" maxlength="10000"></textarea>
+    <div class="foot-row"><button type="button" id="m-del" class="danger">この記録を削除</button></div>
   </form>
 </dialog>
 
-<!-- エントリーシート -->
-<dialog id="sheet" aria-labelledby="sheet-title">
+<!-- エントリーシート。提出した文は .sent が付き、読むだけになる -->
+<dialog id="sheet" class="write" aria-labelledby="sheet-title">
   <form id="sheet-form" novalidate>
-    <button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <h2 id="sheet-title">ESの回答</h2>
-    <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
-    <label for="e-q">設問</label>
-    <textarea id="e-q" autofocus rows="2" maxlength="300" placeholder="例：学生時代に最も力を入れたことを教えてください。"></textarea>
-    <div class="two">
-      <div><label for="e-company">会社</label><select id="e-company"></select></div>
-      <div><label for="e-limit">文字数の上限</label><input id="e-limit" type="number" inputmode="numeric" min="0" max="5000" placeholder="例：400"></div>
-    </div>
-    <label for="e-a">回答</label>
-    <textarea id="e-a" rows="10" maxlength="5000"></textarea>
+    <div class="win-bar"><button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="sheet-title" tabindex="-1">ES</h2><button class="save" type="submit">保存</button></div>
     <p id="e-count" class="count" role="status"></p>
-    <button type="button" id="e-del" class="danger">この回答を削除</button>
-    <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">保存</button></div>
+    <p class="err" role="alert"></p>
+    <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
+    <div class="side">
+      <label for="e-q">設問</label>
+      <textarea id="e-q" autofocus rows="2" maxlength="300" placeholder="例：学生時代に最も力を入れたことを教えてください。"></textarea>
+      <div class="three">
+        <div><label for="e-company">会社</label><select id="e-company"></select></div>
+        <div><label for="e-type">型</label><select id="e-type"></select></div>
+        <div><label for="e-limit">上限の字数</label><input id="e-limit" type="number" inputmode="numeric" min="0" max="5000" placeholder="なし"></div>
+      </div>
+    </div>
+    <label for="e-a" class="sr">回答</label>
+    <textarea id="e-a" class="paper" maxlength="5000" placeholder="ここに回答を書く"></textarea>
+    <input type="hidden" id="e-sent">
+    <div class="foot-row"><button type="button" id="e-del" class="danger">この回答を削除</button><button type="button" id="e-mark" class="link"></button><button type="button" id="e-again" class="btn main">複製して書き直す</button></div>
   </form>
 </dialog>
 
 <!-- 会社名の一括追加 -->
 <dialog id="bulk" aria-labelledby="bulk-title">
   <form id="bulk-form" novalidate>
-    <button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    <h2 id="bulk-title">会社名をまとめて追加</h2>
+    <div class="win-bar"><button type="button" class="x icon" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="bulk-title">会社名をまとめて追加</h2></div>
     <p class="kept" hidden>前の書きかけを戻しました<button type="button" class="link">破棄する</button></p>
     <label for="b-names">1行に1社ずつ</label>
     <textarea id="b-names" autofocus rows="7" placeholder="株式会社〇〇&#10;△△株式会社"></textarea>
+    <p class="label" id="l-to">入れる所</p>
+    <div class="pick even two-picks" data-for="b-to" role="group" aria-labelledby="l-to"><button type="button" data-v="deck">さがす（あとで決める）</button><button type="button" data-v="like">選考の一覧</button></div>
+    <input type="hidden" id="b-to">
     <div class="end"><p class="err" role="alert"></p><button class="btn main wide" type="submit">追加</button></div>
   </form>
 </dialog>

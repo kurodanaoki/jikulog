@@ -74,6 +74,7 @@ function localStore(onData, onProblem) {
   addEventListener('storage', e => { if (e.key === LOCAL_KEY) onData(latest()); }); // ほかのタブでの変更
   queueMicrotask(() => onData({ ...all }));
   return {
+    blocked,
     where: blocked ? 'このブラウザでは保存できません。閉じると記録は消えます。' : '記録はこのブラウザの中だけに保存されます。履歴やサイトデータを消すと、記録も消えます。',
     failed: 'この端末に保存できませんでした。空き容量が足りないか、保存が止められています。',
     now: latest,

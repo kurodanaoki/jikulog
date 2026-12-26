@@ -1,7 +1,7 @@
 // 書き出し・読み込みとカレンダーの検査。実行: node tests/check.js
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
-const T = vm.runInThisContext(`(()=>{${read('companies.js')}${read('transfer.js')}${read('compare.js')};return {scoreOf,rankCompanies,suggestWeights,askedIn,STARTER,makeBackup,readBackup,makeCalendar,fold,isDate,googleCalendarUrl,mend,fixUrl}})()`);
+const T = vm.runInThisContext(`(()=>{${read('companies.js')}${read('transfer.js')}${read('compare.js')};return {scoreOf,rankCompanies,suggestWeights,askedIn,partOf,STARTER,makeBackup,readBackup,makeCalendar,fold,isDate,googleCalendarUrl,mend,fixUrl}})()`);
 const app = read('app.js');
 const list = name => vm.runInNewContext(app.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))[1]);
 const REASONS = [...list('REASONS')], STAGES = [...list('STAGES')];
@@ -17,6 +17,8 @@ const records = {
   'w-axis': { kind: 'axis', weights: { 勤務地: 3, 働き方: 0 } },
   'c-new2': { name: '点を付けた会社', field: 'ゲーム', status: 'like', at: 4, reasons: [], scores: { 勤務地: 5, 働き方: 1 }, events: [{ id: 'u1', date: '', time: '', title: '日程調整中', done: false }] },
   's-sky': { name: 'Sky', status: 'gone', at: 7, reasons: [] },
+  'c-kubun': { name: '区分のある会社', status: 'like', at: 6, reasons: [], course: 'インターン' },
+  'e-sent': { kind: 'es', q: '志望動機', a: '出した文', limit: 0, company: '', at: 9, type: '志望動機', sent: '2027-03-01' },
   'c-end': { name: '終わった会社', status: 'like', at: 2, reasons: [], stage: '終了', end: '辞退した', notes: Array.from({ length: 60 }, (_, i) => ({ id: 'n' + i, date: '', title: '', text: 'あ'.repeat(5000) })) },
 };
 assert.deepEqual(restore(T.makeBackup(records)), records);
@@ -27,6 +29,8 @@ assert.deepEqual(T.mend({ 'c-a': { name: 'a', events: 5, notes: 'x', reasons: {}
   { 'c-a': { name: 'a', events: [], notes: [] }, 'c-b': { name: 'b', events: [{ id: 'k1', date: '', time: '', title: '面接', done: true }] }, 'e-a': { q: '', a: '', company: '' }, 'w-axis': {} });
 assert.deepEqual(T.mend({ 'c-a': { status: 'like' }, 'c-b': { name: 5, note: [1], url: {} }, 's-sky': { name: 5, status: 'gone' } }), { 'c-a': { status: 'like', name: '名前のない会社' }, 'c-b': { name: '名前のない会社' }, 's-sky': { status: 'gone' } });
 for (const bad of [null, [], 'x', 5]) assert.throws(() => T.mend(bad));
+// 提出日が日付でなければ、提出していない文として開く。読むだけの画面に閉じ込めない
+assert.equal(T.mend({ 'e-a': { q: 'q', a: 'a', sent: 5 } })['e-a'].sent, ''); assert(!('sent' in T.mend({ 'e-a': { q: 'q', a: 'a' } })['e-a']));
 
 // URLの「https://」を補い、URLにならないものは断る
 for (const [text, url] of [['', ''], [undefined, ''], ['job.example.com/2028', 'https://job.example.com/2028'], ['https://a.jp/', 'https://a.jp/'], ['http://a.jp', 'http://a.jp'],
@@ -38,8 +42,8 @@ for (const bad of ['', '{', 'null', '[]', '{"records":{}}', '{"kind":"jikulog-ba
 // 知らない項目、変な型、長すぎる文字、ない日付は捨てる
 const odd = restore(JSON.stringify({ kind: 'jikulog-backup', version: 1, records: {
   'c-a': { name: 'x'.repeat(200), status: 'hack', stage: 'なし', due: '2027-02-31', reasons: ['うそ', '安定性'], evil: 1, at: 'x' },
-  'c-d': { name: 'd', status: 'like', at: 1, reasons: [], rate: 9, events: [{ id: '"x', date: '2027-01-01' }, { id: 'ok', date: 'x' }, null], notes: 'x', hist: ['うそ'] },
-  'w-axis': { weights: { 勤務地: 9, うそ: 1, 働き方: '2', 安定性: 2 } }, 'e-x': { q: '', a: '' }, 'e-y': { q: 5, a: 'y', company: '"', limit: -1 },
+  'c-d': { name: 'd', status: 'like', at: 1, reasons: [], rate: 9, course: 'うそ', events: [{ id: '"x', date: '2027-01-01' }, { id: 'ok', date: 'x' }, null], notes: 'x', hist: ['うそ'] },
+  'w-axis': { weights: { 勤務地: 9, うそ: 1, 働き方: '2', 安定性: 2 } }, 'e-x': { q: '', a: '' }, 'e-y': { q: 5, a: 'y', company: '"', limit: -1, type: 'うそ', sent: '2027-02-31' },
   '"><script>': { name: 'a' }, 'c-b': null, 'c-c': { name: 5 }, '__proto__x': { name: 'a' } } }));
 assert.deepEqual(odd, { 'w-axis': { kind: 'axis', weights: { 安定性: 2 } }, 'c-d': { name: 'd', status: 'like', at: 1, reasons: [], events: [], notes: [], hist: [] }, 'e-y': { kind: 'es', q: '', a: 'y', company: '', limit: 0, at: 0 }, 'c-a': { name: 'x'.repeat(80), status: 'deck', at: 0, reasons: ['安定性'] } });
 
@@ -65,6 +69,7 @@ assert(T.googleCalendarUrl({ name: 'A', next: '面接', due: '2027-03-01', time:
   assert.deepEqual(order, [4, 3, 2, 1]);
   assert.deepEqual(T.suggestWeights([{ name: 'a', like: 3, pass: 1 }, { name: 'b', like: 1, pass: 0 }, { name: 'c', like: 5, pass: 5 }], { c: 3 }), { a: 1, b: 1, c: 3 });
   assert.deepEqual(T.askedIn('【聞かれたこと】\n・志望動機\n・\n- 強み\n\n【答えたこと】\n・はい'), ['志望動機', '強み']); assert.deepEqual(T.askedIn('自由に書いた'), []);
+  assert.deepEqual(T.partOf('【聞かれたこと】\n・a\n【次に直すこと】\n・結論から話す\n', '次に直すこと'), ['結論から話す']); assert.deepEqual(T.partOf(undefined, '次に直すこと'), []);
 }
 
 // 最初から入っている会社
