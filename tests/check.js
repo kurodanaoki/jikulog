@@ -1,7 +1,7 @@
 // 書き出し・読み込みとカレンダーの検査。実行: node tests/check.js
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
-const T = vm.runInThisContext(`(()=>{${read('companies.js')}${read('transfer.js')}${read('compare.js')};return {scoreOf,rankCompanies,suggestWeights,askedIn,STARTER,makeBackup,readBackup,makeCalendar,fold,isDate,googleCalendarUrl}})()`);
+const T = vm.runInThisContext(`(()=>{${read('companies.js')}${read('transfer.js')}${read('compare.js')};return {scoreOf,rankCompanies,suggestWeights,askedIn,STARTER,makeBackup,readBackup,makeCalendar,fold,isDate,googleCalendarUrl,mend,fixUrl}})()`);
 const app = read('app.js');
 const list = name => vm.runInNewContext(app.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))[1]);
 const REASONS = [...list('REASONS')], STAGES = [...list('STAGES')];
@@ -17,8 +17,20 @@ const records = {
   'w-axis': { kind: 'axis', weights: { 勤務地: 3, 働き方: 0 } },
   'c-new2': { name: '点を付けた会社', field: 'ゲーム', status: 'like', at: 4, reasons: [], scores: { 勤務地: 5, 働き方: 1 }, events: [{ id: 'u1', date: '', time: '', title: '日程調整中', done: false }] },
   's-sky': { name: 'Sky', status: 'gone', at: 7, reasons: [] },
+  'c-end': { name: '終わった会社', status: 'like', at: 2, reasons: [], stage: '終了', end: '辞退した', notes: Array.from({ length: 60 }, (_, i) => ({ id: 'n' + i, date: '', title: '', text: 'あ'.repeat(5000) })) },
 };
 assert.deepEqual(restore(T.makeBackup(records)), records);
+
+// 端末の中の記録：正しいものは何も変えず、形の壊れた所だけを空にして、残りは開ける
+assert.deepEqual(T.mend(records), records);
+assert.deepEqual(T.mend({ 'c-a': { name: 'a', events: 5, notes: 'x', reasons: {}, scores: 1, due: 9 }, 'c-b': { name: 'b', events: [null, { id: 'k1', date: 3, title: '面接', done: true }] }, 'c-c': null, 'e-a': {}, 'w-axis': { weights: [] } }),
+  { 'c-a': { name: 'a', events: [], notes: [] }, 'c-b': { name: 'b', events: [{ id: 'k1', date: '', time: '', title: '面接', done: true }] }, 'e-a': { q: '', a: '', company: '' }, 'w-axis': {} });
+assert.deepEqual(T.mend({ 'c-a': { status: 'like' }, 'c-b': { name: 5, note: [1], url: {} }, 's-sky': { name: 5, status: 'gone' } }), { 'c-a': { status: 'like', name: '名前のない会社' }, 'c-b': { name: '名前のない会社' }, 's-sky': { status: 'gone' } });
+for (const bad of [null, [], 'x', 5]) assert.throws(() => T.mend(bad));
+
+// URLの「https://」を補い、URLにならないものは断る
+for (const [text, url] of [['', ''], [undefined, ''], ['job.example.com/2028', 'https://job.example.com/2028'], ['https://a.jp/', 'https://a.jp/'], ['http://a.jp', 'http://a.jp'],
+  ['javascript:alert(1)', null], ['採用ページ', null], ['a b.jp', null], ['me@a.jp', null]]) assert.equal(T.fixUrl(text), url, text);
 
 // 壊れたファイルや別のファイルは断る
 for (const bad of ['', '{', 'null', '[]', '{"records":{}}', '{"kind":"jikulog-backup","version":1,"records":{}}', '{"kind":"jikulog-backup","version":3,"records":{"c-a":{"name":"x"}}}'])
@@ -58,4 +70,4 @@ assert(T.googleCalendarUrl({ name: 'A', next: '面接', due: '2027-03-01', time:
 // 最初から入っている会社
 assert.equal(new Set(T.STARTER.map(c => c.id)).size, T.STARTER.length);
 for (const c of T.STARTER) assert(/^s-[a-z0-9]+$/.test(c.id) && c.url.startsWith('https://') && c.name && c.biz && c.place);
-console.log('OK 書き出しと読み込み、カレンダー、会社くらべ、会社カード');
+console.log('OK 書き出しと読み込み、壊れた記録の補い、カレンダー、会社くらべ、会社カード');

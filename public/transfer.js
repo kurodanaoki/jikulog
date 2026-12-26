@@ -2,6 +2,36 @@
 // 画面には触らず、受け取った値を変換して返すだけにしてある（tests/check.js で確かめやすい）。
 
 const BACKUP_KIND = 'jikulog-backup';
+const ENDS = ['落ちた', '辞退した', 'その他']; // 選考の終わり方
+
+// 端末の中の記録は、一部だけ形が壊れていることがある。1件のせいで全部が開けなくならないように、使えない所だけを空にする
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function mend(all) {
+  if (!isObject(all)) throw new Error('記録の形ではない');
+  const word = v => (typeof v === 'string' ? v : ''), day = v => (isDate(v) ? v : '');
+  const rows = (list, fix) => (Array.isArray(list) ? list.filter(isObject).map((x, i) => ({ ...x, id: word(x.id) || 'x' + i, title: word(x.title), date: day(x.date), ...fix(x) })) : []);
+  const out = {};
+  for (const [id, r] of Object.entries(all)) {
+    if (!isObject(r)) continue;
+    const rec = out[id] = { ...r };
+    if (id.startsWith('e-')) Object.assign(rec, { q: word(r.q), a: word(r.a), company: word(r.company) });
+    if (/^[sc]-/.test(id)) for (const f of ['name', 'field', 'biz', 'place', 'url', 'mypage', 'note', 'why', 'stage']) if (f in r && typeof r[f] !== 'string') delete rec[f];
+    if (id.startsWith('c-')) rec.name ||= '名前のない会社';
+    if ('events' in r) rec.events = rows(r.events, x => ({ time: isTime(x.time) ? x.time : '' }));
+    if ('notes' in r) rec.notes = rows(r.notes, x => ({ text: word(x.text) }));
+    for (const f of ['reasons', 'hist']) if (f in r && !Array.isArray(r[f])) delete rec[f];
+    for (const f of ['scores', 'weights']) if (f in r && !isObject(r[f])) delete rec[f];
+    if ('due' in r && !isDate(r.due)) delete rec.due;
+  }
+  return out;
+}
+
+// 「https://」を書かずに入れたURLを補う。URLにできないものは null
+function fixUrl(text) {
+  if (!text) return '';
+  const url = /^https?:\/\//i.test(text) ? text : 'https://' + text;
+  try { const { hostname, username } = new URL(url); return /[^.]\.[^.]/.test(hostname) && !username && !/\s/.test(url) ? url : null; } catch { return null; }
+}
 
 function makeBackup(records, now = new Date()) {
   return JSON.stringify({ kind: BACKUP_KIND, version: 2, savedAt: now.toISOString(), records }, null, 1);
@@ -43,8 +73,9 @@ function readBackup(text, stages, reasons) {
     rec.reasons = Array.isArray(r.reasons) ? reasons.filter(x => r.reasons.includes(x)) : [];
     if (Number.isInteger(r.rate) && r.rate >= 1 && r.rate <= 5) rec.rate = r.rate;
     if (r.scores && typeof r.scores === 'object') rec.scores = numbers(r.scores, 1, 5);
-    if (r.events) rec.events = items(r.events, 50, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
-    if (r.notes) rec.notes = items(r.notes, 50, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 3000) }));
+    if (rec.stage === '終了' && ENDS.includes(r.end)) rec.end = r.end;
+    if (r.events) rec.events = items(r.events, 500, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
+    if (r.notes) rec.notes = items(r.notes, 500, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 10000) }));
     if (Array.isArray(r.hist)) rec.hist = r.hist.filter(s => stages.includes(s)).slice(0, 20);
     all[id] = rec;
   }
