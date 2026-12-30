@@ -146,7 +146,7 @@ const shortKind = title => (isEs(title) ? 'ES' : /テスト|test|SPI|適性/i.te
 const weekday = key => { const [y, m, d] = key.split('-').map(Number); return '日月火水木金土'[new Date(y, m - 1, d).getDay()]; };
 function pillar(date, same) {
   const n = daysLeft(date), [, m, d] = date.split('-').map(Number), near = n >= 0 && n < 7;
-  return `<span class="day ${n ? '' : 'now'} ${near ? '' : 'far'}">${same ? '' : `<span aria-hidden="true"><b>${near ? d : `${m}/${d}`}</b><small>${weekday(date)}</small></span>`}<span class="sr">${dateText(date)}（${weekday(date)}）</span></span>`;
+  return `<span class="day ${n ? '' : 'now'} ${near ? '' : 'far'}">${same ? '' : `<span aria-hidden="true"><b>${near && m === new Date().getMonth() + 1 ? d : `${m}/${d}`}</b><small>${weekday(date)}</small></span>`}<span class="sr">${dateText(date)}（${weekday(date)}）</span></span>`;
 }
 const slot = (c, e) => `<button class="slot" data-event="${e ? esc(e.id) : ''}" data-id="${esc(c.id)}" aria-label="${esc(c.name)}${e ? `の${esc(e.title)}の日付を入れる` : 'の締切や面接を入れる'}">${ico('plus')}</button>`;
 // 残り日数。数字だけを大きくして、縦に比べられるようにする
@@ -610,7 +610,7 @@ const ADDS = { plan: ['予定', () => openEvent('', '', day)], es: ['ES', () => 
 const adding = name => ADDS[name] || ['会社', () => openEdit(null)];
 // 上の帯。会社のページでは、来た画面へ戻る矢印になる
 function drawHead({ name, c, brief: isBrief }) {
-  const back = $('back'), from = isBrief && briefFrom ? briefFrom : isBrief ? page(c) : listFrom || '#board', d = new Date();
+  const back = $('back'), from = isBrief && briefFrom ? briefFrom : isBrief && c ? page(c) : listFrom || '#board', d = new Date();
   back.hidden = !c;
   back.href = c ? from : '#board';
   back.innerHTML = ico('back') + esc(TITLES[from.slice(1)] || (c ? c.name : ''));
