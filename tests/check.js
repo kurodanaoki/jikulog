@@ -47,6 +47,9 @@ const odd = restore(JSON.stringify({ kind: 'jikulog-backup', version: 1, records
   '"><script>': { name: 'a' }, 'c-b': null, 'c-c': { name: 5 }, '__proto__x': { name: 'a' } } }));
 assert.deepEqual(odd, { 'w-axis': { kind: 'axis', weights: { 安定性: 2 } }, 'c-d': { name: 'd', status: 'like', at: 1, reasons: [], events: [], notes: [], hist: [] }, 'e-y': { kind: 'es', q: '', a: 'y', company: '', limit: 0, at: 0 }, 'c-a': { name: 'x'.repeat(80), status: 'deck', at: 0, reasons: ['安定性'] } });
 
+// 最初の版の「次にやること」は100字まで入った。書き出して読み込んでも切れない
+assert.equal(restore(JSON.stringify({ kind: 'jikulog-backup', version: 2, records: { 'c-a': { name: 'a', events: [{ id: 'old', date: '', title: 'あ'.repeat(100) }] } } }))['c-a'].events[0].title.length, 100);
+
 // カレンダー：1行75バイト以内、終日の予定、記号の置き換え
 const ics = T.makeCalendar([{ id: 'c-a', name: 'とても長い名前の株式会社'.repeat(6), next: 'ES;提出,確認', due: '2027-12-31' }]);
 for (const line of ics.split('\r\n')) assert(Buffer.byteLength(line) <= 75, '長すぎる行');

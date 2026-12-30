@@ -78,7 +78,7 @@ function readBackup(text, stages, reasons) {
     if (r.scores && typeof r.scores === 'object') rec.scores = numbers(r.scores, 1, 5);
     if (COURSES.includes(r.course)) rec.course = r.course;
     if (rec.stage === '終了' && ENDS.includes(r.end)) rec.end = r.end;
-    if (r.events) rec.events = items(r.events, 500, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 60), done: e.done === true });
+    if (r.events) rec.events = items(r.events, 500, e => (e.date === '' || isDate(e.date)) && { id: e.id, date: e.date, time: isTime(e.time) ? e.time : '', title: text_(e.title, 100), done: e.done === true });
     if (r.notes) rec.notes = items(r.notes, 500, n => ({ id: n.id, date: isDate(n.date) ? n.date : '', title: text_(n.title, 60), text: text_(n.text, 10000) }));
     if (Array.isArray(r.hist)) rec.hist = r.hist.filter(s => stages.includes(s)).slice(0, 20);
     all[id] = rec;
