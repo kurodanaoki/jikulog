@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.kurodanaoki.jikulog",
+  "appName": "ジクログ",
+  "webDir": "www",
+  "ios": { "path": "ios" }
+}

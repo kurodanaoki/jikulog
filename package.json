@@ -1,0 +1,24 @@
+{
+  "name": "jikulog-ios",
+  "private": true,
+  "description": "ジクログのiPhone版。Web版（public/）はこれを使わない",
+  "type": "commonjs",
+  "scripts": {
+    "ios": "node tools/build-ios.mjs && npx cap sync ios",
+    "test": "node tests/check.js"
+  },
+  "dependencies": {
+    "@capacitor/app": "9.0.3",
+    "@capacitor/calendar": "2.0.0",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/dialog": "9.0.3",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/local-notifications": "9.0.1",
+    "@capacitor/share": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}
