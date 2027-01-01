@@ -1,0 +1,26 @@
+/* privacy.html と support.html の見た目。色は style.css と同じ。アプリの中では圏外でも開くので、ほかの部品を読み込まない */
+:root{color-scheme:light dark;
+  --paper:light-dark(#fff,#13161b);--press:light-dark(#e6eaf0,#282e38);--ink:light-dark(#1a2230,#e9ecf1);--sub:light-dark(#596274,#a3abb9);
+  --line:light-dark(#e2e5ea,#2b303a);--band:light-dark(#f1f3f6,#1d2128);--blue:light-dark(#1b4c9c,#9dbdff);--fill:light-dark(#1f509f,#3767bb)}
+/* iPhoneの「文字の大きさ」の設定に合わせる。下の大きさは rem で書いてあるので、全部が一緒に変わる */
+@media(hover:none){@supports(font:-apple-system-body){:root{font:-apple-system-body}}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1rem/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","BIZ UDPGothic",Meiryo,sans-serif;overflow-wrap:anywhere;line-break:strict;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
+a{color:var(--blue);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:3px}
+/* 上の帯。ノッチや時計と重ならないよう、その分だけ下げる。横の余白も、画面の切り欠きより内側に置く */
+header{position:sticky;top:0;z-index:1;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);background:var(--paper);border-bottom:1px solid var(--line)}
+header a{display:inline-flex;align-items:center;gap:2px;min-height:52px;padding:0 16px 0 10px;font-weight:600;text-decoration:none}
+header svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:680px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:1.25rem;line-height:1.5}
+.date{color:var(--sub);font-size:.875rem;font-variant-numeric:tabular-nums}
+.short{margin-top:16px;padding:14px 16px;border-radius:6px;background:var(--band);font-weight:600;line-height:1.7}
+section{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+h2{margin-bottom:8px;font-size:1.25rem;line-height:1.5}
+h3{margin:20px 0 2px;font-size:1rem;line-height:1.6}
+p+p,ul+p,div+p{margin-top:10px}.short+p{margin-top:16px}
+ul{padding-left:1.2em}li{margin-top:4px}li::marker{color:var(--sub)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;margin-top:8px;padding:0 24px;border-radius:6px;background:var(--fill);color:#fff;font-weight:600;text-decoration:none}.btn:active{filter:brightness(.88)}
+[hidden]{display:none!important}

@@ -5,6 +5,9 @@ const STAGES = ['気になる', '応募準備', '書類提出済み', '面接中
 
 const $ = id => document.getElementById(id);
 const main = $('main');
+const native = window.native; // iPhone版だけにある係（app-ios/native.js）。Webでは空
+// 元に戻せないことの前に確かめる。iPhone版では、日本語のボタンが付いた小窓を出す
+const sure = async (text, ok) => (native ? native.ask(text, ok) : confirm(text));
 // 入力された文字をそのままHTMLに混ぜると壊れるので、記号を無害な形に置き換える
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -65,7 +68,7 @@ async function write(job) {
     stamp('jikulog-changed', Date.now());
     if (!stamp('jikulog-since')) stamp('jikulog-since', Date.now());
     // 記録がたまってきたら、容量が足りないときに勝手に消さないよう、ブラウザに頼む（聞くのは1回だけ）
-    if (Object.keys(records).filter(id => id.startsWith('c-')).length >= 3 && !stamp('jikulog-persist')) { stamp('jikulog-persist', 1); navigator.storage?.persist?.().catch(() => {}); }
+    if (!native && Object.keys(records).filter(id => id.startsWith('c-')).length >= 3 && !stamp('jikulog-persist')) { stamp('jikulog-persist', 1); navigator.storage?.persist?.().catch(() => {}); }
     return true;
   }
   catch { toast(store.failed); return false; }
@@ -162,6 +165,7 @@ function viewCards() {
   asking = null;
   const list = deck(), more = samplesLeft();
   const samples = more ? `<button class="link" data-do="samples">見本の${more}社も見る</button>` : '';
+  if (!list.length && native && !companies().length) return empty('work', 'まだ会社がありません', '気になる会社の名前を入れると、1社ずつカードになり、左右に分けて決められます。', `<div class="row"><button class="btn main" data-do="bulk">会社をまとめて追加</button></div>${trialLink()}`);
   if (!list.length) return empty('work', '全部の会社を見終わりました', '気になる会社を足すと、ここに並びます。', `<div class="row"><button class="btn main" data-do="bulk">会社をまとめて追加</button>${undo ? '<button class="btn" data-do="undo">1つ戻す</button>' : ''}</div>${samples}`);
   const c = list[0];
   return `<div class="count-row"><span class="sub">残り<b>${list.length}</b>社</span>${samples}<button class="link" data-do="bulk">${ico('plus')}まとめて追加</button></div>
@@ -195,6 +199,7 @@ async function decide(status) {
   if (!c) return;
   undo = { id: c.id, before: records[c.id] || null };
   asking = c.id;
+  native?.tap();
   if (!await save(c.id, { status, at: Date.now(), stage: c.stage || STAGES[0], reasons: [], why: '' })) { undo = null; asking = null; render(true); } // 保存できなければカードに戻す
 }
 // ひとことは、書いている途中でも控える。閉じたり読み直したりしても消えないように
@@ -237,7 +242,7 @@ function viewBoard() {
   if (only && !inStage(only).length) only = '';
   const passed = pass.length ? `<details><summary>見送った会社<small>${pass.length}</small></summary><ul class="list">${pass.map(c => `<li class="passed"><div><strong>${esc(c.name)}</strong><span class="sub">${esc([c.reasons.join('、'), c.why].filter(Boolean).join('：')) || '理由は未記入'}</span></div>
       <button class="link" data-back="${esc(c.id)}" aria-label="${esc(c.name)}をカードに戻す">戻す</button></li>`).join('')}</ul></details>` : '';
-  if (!like.length) return empty('work', '選考中の会社は、まだありません', '会社名と次の締切を入れると、近い順にここに並びます。', '<div class="row"><button class="btn main" data-do="add">会社を追加</button><button class="btn" data-do="bulk">まとめて追加</button></div><a class="link" href="#cards">見本の会社を見て、自分の軸をさがす</a>') + passed;
+  if (!like.length) return empty('work', '選考中の会社は、まだありません', '会社名と次の締切を入れると、近い順にここに並びます。', '<div class="row"><button class="btn main" data-do="add">会社を追加</button><button class="btn" data-do="bulk">まとめて追加</button></div>' + (native ? trialLink() : '<a class="link" href="#cards">見本の会社を見て、自分の軸をさがす</a>')) + passed;
   const search = finding || word;
   return `${search ? `<div class="search">${ico('search')}<input id="co-find" type="search" value="${esc(word)}" autocomplete="off" aria-label="会社名、業界、勤務地で探す" placeholder="会社名、業界、勤務地で探す"></div>` : ''}
     <div class="tools"><div class="filter" role="group" aria-label="段階で絞る">${boardView === 'list' ? pressed('data-only=""', !only, `すべて<small>${picked.length}</small>`) + STAGES.filter(s => inStage(s).length).map(s => pressed(`data-only="${s}"`, only === s, `${shortStage(s)}<small>${inStage(s).length}</small>`)).join('') : '<span class="sub">矢印で段階が動きます。終了は会社の名前を押してから</span>'}</div>
@@ -402,7 +407,7 @@ const typeOf = s => s.type || guessType(s.q || '');
 const sentText = s => (s.sent ? `${dateText(s.sent).replace('月', '/').replace('日', '')} 提出` : '');
 const sheetCard = s => { const n = count(s.a), co = s.company && find(s.company), over = s.limit && n > s.limit; return `<li class="es"><button data-sheet="${esc(s.id)}"><strong>${esc(s.q) || '設問は未記入'}</strong><p>${esc(s.a)}</p></button>
     <div class="es-foot"><span class="es-co">${co ? esc(label(co)) : s.company ? '削除した会社' : '共通'}</span><span class="${over ? 'err' : ''}"><b>${n}</b>${s.limit ? ` / ${s.limit}` : ''}字${over ? '（超過）' : ''}</span>${s.sent ? `<span class="sent">${sentText(s)}</span>` : ''}
-      <button class="link" data-dup="${esc(s.id)}">複製</button><button class="icon" data-copy="${esc(s.id)}" aria-label="回答をコピー">${ico('copy')}</button></div></li>`; };
+      <span class="es-acts"><button class="link" data-dup="${esc(s.id)}">複製</button><button class="icon" data-copy="${esc(s.id)}" aria-label="回答をコピー">${ico('copy')}</button></span></div></li>`; };
 function sheetList() {
   const list = sheets().filter(s => (!type || typeOf(s) === type) && norm([s.q, s.a, find(s.company)?.name].join(' ')).includes(norm(query)));
   return list.length ? `<ul class="list">${list.map(sheetCard).join('')}</ul>` : query || type ? nothing : empty('memo', 'ESはまだありません', 'よく聞かれる設問から書いておくと、ほかの会社でも使い回せます。', '<div class="row"><button class="btn main" data-sheet="">ESを書く</button></div>');
@@ -425,7 +430,7 @@ const withDue = () => agenda().filter(e => !e.done && daysLeft(e.date) >= 0).map
 
 // ===== 記録の画面 =====
 const BACKUP_AT = 'jikulog-backup-at'; // 最後に書き出した日時
-const stamp = (key, value) => { try { if (value === undefined) return Number(localStorage.getItem(key)) || 0; localStorage.setItem(key, value); } catch {} return 0; };
+const stamp = (key, value) => { try { if (value === undefined) return Number(disk.getItem(key)) || 0; disk.setItem(key, value); } catch {} return 0; };
 const daysSince = at => Math.floor((Date.now() - at) / 86400000);
 function lastBackup() {
   const at = stamp(BACKUP_AT), days = daysSince(at);
@@ -437,18 +442,19 @@ function tip() {
   const since = stamp(BACKUP_AT) || stamp('jikulog-since'), hid = key => daysSince(stamp(key));
   const strip = (key, text) => `<div class="tip"><a href="#data">${text}</a><button class="icon" data-hide="${key}" aria-label="この案内を閉じる">${ico('x')}</button></div>`;
   // iPhoneのSafariは、7日間そのサイトを触らないと記録を消すことがある。ホーム画面から開いたものは別に数えられる
-  if (navigator.standalone === false && !stamp('jikulog-hide-home')) return strip('jikulog-hide-home', 'ホーム画面に追加すると、記録が消えにくくなります');
+  if (!native && navigator.standalone === false && !stamp('jikulog-hide-home')) return strip('jikulog-hide-home', 'ホーム画面に追加すると、記録が消えにくくなります');
   if (since && daysSince(since) >= 14 && stamp('jikulog-changed') > since && hid('jikulog-hide-backup') >= 14) return strip('jikulog-hide-backup', `${daysSince(since)}日間、記録を書き出していません`);
   return '';
 }
 function viewData() {
   const n = Object.keys(records).length, before = store?.before?.(), at = before && new Date(before.at);
+  const undoImport = at ? `<button class="link" data-do="before">${ico('undo')}${at.getMonth() + 1}月${at.getDate()}日 ${at.toTimeString().slice(0, 5)}の記録に戻す</button>` : '';
   return `<section class="text">
     ${store?.broken?.() ? `<section><h2 class="near">読めなかった記録</h2><p>前の記録がこわれていて、開けませんでした。中の文章は読めることがあるので、消さずに残してあります。書き出しておいたファイルがあれば、下の「読み込む」で元に戻せます。</p>
       <div class="row"><button class="btn" data-do="savebroken">中身をファイルに出す</button><button class="btn" data-do="dropbroken">消す</button></div></section>` : ''}
-    <section><h2>バックアップ</h2><p><b>${n ? lastBackup() + '。' : '記録はまだありません。'}</b></p><p>記録はこのブラウザの中だけにあります。週に1回ほど書き出しておくと、機種変更や履歴の削除があっても元に戻せます。</p>
+    ${native ? nativeData(n, undoImport) : `<section><h2>バックアップ</h2><p><b>${n ? lastBackup() + '。' : '記録はまだありません。'}</b></p><p>記録はこのブラウザの中だけにあります。週に1回ほど書き出しておくと、機種変更や履歴の削除があっても元に戻せます。</p>
       <div class="row"><button class="btn main" data-do="export" ${n ? '' : 'disabled'}>書き出す</button><button class="btn" data-do="import">読み込む</button></div>
-      ${at ? `<button class="link" data-do="before">${ico('undo')}${at.getMonth() + 1}月${at.getDate()}日 ${at.toTimeString().slice(0, 5)}の記録に戻す</button>` : ''}</section>
+      ${undoImport}</section>
     <section><h2>iPhoneで使うとき</h2><p>Safariでは、しばらく開かないと記録が消えることがあります。画面の下の共有ボタンから「ホーム画面に追加」を選び、そのアイコンから開くと消えにくくなります。</p>
       <p>ホーム画面から開いたものは、Safariとは別の記録として始まることがあります。先にここで「書き出す」を押し、開き直した方で「読み込む」を選ぶと移せます。</p></section>
     <section><h2>別の端末に移すとき</h2>
@@ -458,8 +464,66 @@ function viewData() {
       <p>ページの配信にGitHub PagesまたはCloudflareを使っています。そのとき、IPアドレスなどの接続情報がその会社に届きます。予定の「Googleカレンダーに入れる」を押したときだけ、会社名と予定がGoogleに送られます。</p></section>
     <section><h2>会社の情報について</h2>
       <p>最初から入っている会社は、公開されている会社概要を2026年12月22日に確認し、短くまとめたものです。各社とは関係のない個人が作っています。応募の前に、必ず公式サイトを見てください。</p>
-      ${/^https:\/\//.test(CONTACT_URL) ? `<div class="row"><a class="btn" href="${esc(CONTACT_URL)}" target="_blank" rel="noopener">問い合わせ</a></div>` : ''}</section>
+      ${/^https:\/\//.test(CONTACT_URL) ? `<div class="row"><a class="btn" href="${esc(CONTACT_URL)}" target="_blank" rel="noopener">問い合わせ</a></div>` : ''}</section>`}
   </section>`;
+}
+
+// ===== iPhone版だけの画面と仕事 =====
+// 締切の知らせ。NOTIFY は 0=まだ聞いていない、1=知らせる、2=知らせない
+const NOTIFY = 'jikulog-notify', NOTIFY_ASK = 'jikulog-notify-ask', NO_NAME = 'jikulog-notify-noname';
+const notices = () => (stamp(NOTIFY) === 1 ? native.plan(allEvents().filter(e => e.date && !e.done).map(e => ({ c: e.c.id, e: e.id, name: label(e.c), title: e.title, date: e.date, time: e.time, due: isDue(e.title), meet: isMeet(e.title) })), !!stamp(NO_NAME)) : []);
+// 予定が変わるたびに、全部を入れ直す。続けて変わることが多いので、少し待ってまとめる
+let noticeTimer;
+function remind(wait = 300) {
+  if (!native) return;
+  clearTimeout(noticeTimer);
+  if (wait) { noticeTimer = setTimeout(remind, wait, 0); return; }
+  const was = native.allowed;
+  if (records) native.remind(notices()).then(() => { if (native.allowed !== was && !win && (location.hash === '#data' || unanswered())) render(true); });
+}
+// 「知らせる」を選んであるのに、iPhoneの許可がまだの状態。機種を変えて、記録だけが移ったときなど
+const unanswered = () => stamp(NOTIFY) === 1 && native.allowed === 'prompt';
+// 一覧と会社のページの上に、要るときだけ1行で出す
+function nativeTip({ name, c, brief }) {
+  if (brief || !['board', 'plan'].includes(name)) return '';
+  const strip = (text, buttons) => `<div class="tip ask-tip"><span>${text}</span>${buttons}</div>`;
+  if (unanswered() || stamp(NOTIFY_ASK) && !stamp(NOTIFY)) return strip(unanswered() ? '通知の許可がまだなので、知らせが届きません' : '締切と面接を、通知で知らせますか', `<button class="link" data-do="notify">知らせる</button><button class="icon" data-do="nonotify" aria-label="知らせない">${ico('x')}</button>`);
+  const own = Object.keys(records).some(id => /^[ce]-(?!mihon)/.test(id)); // 自分の記録があるなら、書き出しの案内を先に出す
+  return !c && name === 'board' && trialIds().length && !(own && tip()) ? strip('架空の見本が入っています', '<button class="link" data-do="untrial">見本を消す</button>') : '';
+}
+// 日付のある予定を保存したり、読み込んだりしたあと。知らせるかどうかは、ここで初めて聞く
+function dated(date) {
+  if (!native || !date || daysLeft(date) < 0 || stamp(NOTIFY) || stamp(NOTIFY_ASK)) return;
+  stamp(NOTIFY_ASK, 1); render(true);
+}
+// 通知を入れてあるのに、知らせが1つもないときの文
+const noNotice = () => (withDue().length ? 'いまある予定は、知らせる時刻を過ぎています。' : '日付の入った予定を足すと、知らせが入ります。');
+// 見本の記録は、idを mihon で始めてある
+const trialIds = () => Object.keys(records).filter(id => /^[ce]-mihon/.test(id));
+const TRIAL = 'jikulog-samples'; // 入れたときの見本の中身。あとで直したかどうかを比べる
+const trialLink = () => (trialIds().length ? '' : '<button class="link" data-do="trial">見本で試す</button>');
+// 見本を消す前に確かめる文。何も直していなければ空。入れたときの中身がなければ（ファイルから移した見本など）、直したとは言い切らない
+function trialWarning() {
+  let first;
+  try { first = mend(JSON.parse(disk.getItem(TRIAL))); } catch { return `見本を${trialIds().length}件消します。書き足した内容があれば、一緒に消えます。`; }
+  const n = trialIds().filter(id => JSON.stringify(records[id]) !== JSON.stringify(first[id])).length;
+  return n ? `見本のうち${n}件は、入れたあとに直してあります。書いた内容も一緒に消えます。` : '';
+}
+function nativeData(n, undoImport) {
+  const state = stamp(NOTIFY), next = notices()[0]?.schedule.at, stopped = native.allowed === 'denied';
+  const set = (name, buttons) => `<div class="set" role="group" aria-label="${name}"><span>${name}</span><span class="seg">${buttons}</span></div>`;
+  return `<section><h2>バックアップ</h2><p><b>${n ? lastBackup() + '。' : '記録はまだありません。'}</b></p><p>記録はこのiPhoneの中にあり、アプリを消すと記録も消えます。ときどき書き出して、「ファイル」などに残してください。</p>
+      <div class="row"><button class="btn main" data-do="export" ${n ? '' : 'disabled'}>書き出す</button><button class="btn" data-do="import">読み込む</button></div>${undoImport}
+      <p>ファイルには、会社名、理由、面接の記録、ESがそのまま入ります。ほかの人に渡さないでください。</p></section>
+    <section><h2>締切の知らせ</h2><p>締切は前日の20時と当日の8時、時刻を入れた面接や説明会は前日の20時と2時間前に、通知で知らせます。朝9時より前の締切は、8時の代わりに2時間前に知らせます。</p>
+      ${set('通知', pressed('data-do="notify"', state === 1, '知らせる') + pressed('data-do="nonotify"', state !== 1, '知らせない'))}
+      ${state === 1 ? set('通知に会社名を', pressed('data-do="shownames"', !stamp(NO_NAME), '出す') + pressed('data-do="hidenames"', !!stamp(NO_NAME), '出さない')) : ''}
+      ${state !== 1 ? '' : stopped ? `<p class="err">iPhoneの設定で、通知が止められています。「設定」の「通知」から「ジクログ」を選び、「通知を許可」を入れてください。</p><div class="row"><button class="btn" data-do="settings">設定を開く</button></div>` : unanswered() ? '<p class="err">iPhoneの許可がまだなので、いまは知らせが届きません。</p><div class="row"><button class="btn" data-do="notify">許可を選ぶ</button></div>' : `<p>${next ? `次の知らせは、${dateText(iso(next))} ${next.toTimeString().slice(0, 5)}です。` : noNotice()}</p>`}</section>
+    <section><h2>Web版や前のiPhoneから移すとき</h2><p>移す元の「記録と設定」で「書き出す」を押し、ファイルをこのiPhoneに送って「ファイル」に保存します。そのあと、上の「読み込む」で選びます。</p>
+      <p>読み込んだ会社は上書きされ、ファイルにない会社はそのまま残ります。</p></section>
+    <section><h2>見本</h2>${trialIds().length ? '<p>架空の会社の見本が入っています。自分で入れた記録は残して、見本だけを消せます。</p><div class="row"><button class="btn" data-do="untrial">見本を消す</button></div>' : '<p>架空の会社と予定を入れて、動きを試せます。あとで見本だけを消せます。</p><div class="row"><button class="btn" data-do="trial">見本で試す</button></div>'}</section>
+    <section><h2>記録の扱い</h2><p>${esc(store?.where || '')}</p>
+      <div class="row"><a class="btn" href="privacy.html">プライバシーポリシー</a><a class="btn" href="support.html">問い合わせ</a></div></section>`;
 }
 $('file').onchange = async () => {
   const file = $('file').files[0];
@@ -469,9 +533,11 @@ $('file').onchange = async () => {
   try { text = await file.text(); } catch { return toast('ファイルを開けませんでした。端末の中に保存してから、もう一度選んでください。'); }
   try { got = readBackup(text, STAGES, REASONS); } catch (e) { return toast(e.message); }
   const n = Object.keys(got).length, over = Object.keys(got).filter(id => records[id]).length;
-  if (over && !confirm(`${n}件を読み込みます。そのうち${over}件は、今の記録がファイルの内容で上書きされます。よろしいですか。`)) return;
+  if (over && !await sure(`${n}件を読み込みます。そのうち${over}件は、今の記録がファイルの内容で上書きされます。よろしいですか。`, '読み込む')) return;
   if (!await write(() => { store.keepBefore?.(); return store.saveAll(got); })) return;
-  undo = null; asking = null; render(true);
+  undo = null; asking = null;
+  if (native && Object.keys(got).some(id => /^[ce]-mihon/.test(id))) disk.removeItem(TRIAL); // 見本もファイルの中身に替わったので、入れたときの控えとは比べられない
+  render(true); dated(withDue()[0]?.due);
   toast(`${n}件の記録を読み込みました。`, ...(store.before?.() ? ['元に戻す', swapBefore] : []));
 };
 async function swapBefore() {
@@ -586,7 +652,7 @@ wide.onchange = () => render(true);
 function route() {
   // 画面が決まっていなければ、選考中の会社がある人には選考を、まだの人にはカードを開く
   if (!VIEWS[location.hash.slice(1)] && !onCompany(location.hash)) {
-    location.replace(companies().some(c => c.status === 'like' && !isOver(c)) ? '#board' : '#cards');
+    location.replace(native || companies().some(c => c.status === 'like' && !isOver(c)) ? '#board' : '#cards');
     here = location.hash;
   }
   const name = location.hash.slice(1);
@@ -659,7 +725,8 @@ function render(force) {
   const open = new Set([...main.querySelectorAll('details[open]>summary')].map(s => s.firstChild.data));
   for (const s of ['.kanban', '.filter', '.pane']) put[s] = main.querySelector(s);
   for (const s in put) put[s] = put[s] && [put[s].scrollLeft, put[s].scrollTop];
-  const news = c || name === 'cards' && asking ? (notice(''), '') : notice(name);
+  const alone = c || name === 'cards' && asking, seen = notice(alone ? '' : name); // タブの件数は、帯を出さないときも数え直す
+  const news = (native && !store?.broken?.() ? nativeTip(now) : '') || (alone ? '' : seen);
   const self = () => (now.brief ? viewBrief(c) : viewCompany(c));
   // 段階ごとの表は6列あるので、会社のページと並べない
   const split = wide.matches && name === 'board' && boardView === 'list' && companies().some(x => x.status === 'like');
@@ -701,6 +768,11 @@ function toast(text, ...acts) {
   toastTimer = setTimeout(() => { place.textContent = ''; }, acts.length ? 8000 : 4000);
 }
 
+// 削除のあとの「元に戻す」。消した中身はこのボタンの中にしかないので、保存に失敗したら（false）、もう一度押せるように出し直す
+function offerUndo(text, job) {
+  toast(text, '元に戻す', async () => { if (await job() === false) offerUndo(store.failed, job); });
+}
+
 // ===== スワイプ =====
 function enableSwipe(card) {
   let startX = 0, dx = 0, pid = null;
@@ -735,12 +807,12 @@ let win = null; // 開いている窓 {box, key: 控えの名前, first: 開い�
 const inputs = box => [...box.querySelectorAll('input,textarea,select')];
 const written = box => Object.fromEntries(inputs(box).map(f => [f.id, f.value]));
 const fill = (box, values) => inputs(box).forEach(f => { f.value = values[f.id] ?? ''; });
-function drafts() { try { return JSON.parse(localStorage.getItem(DRAFTS)) || {}; } catch { return {}; } }
+function drafts() { try { return JSON.parse(disk.getItem(DRAFTS)) || {}; } catch { return {}; } }
 function setDraft(key, draft) {
   const all = drafts();
   if (!draft && !all[key]) return true;
   if (draft) all[key] = draft; else delete all[key];
-  try { localStorage.setItem(DRAFTS, JSON.stringify(all)); return true; } catch { return false; }
+  try { disk.setItem(DRAFTS, JSON.stringify(all)); return true; } catch { return false; }
 }
 // 開いている窓の中身を控える。開いたときのままなら控えは要らない。控えられなければ false
 function keepDraft() {
@@ -784,11 +856,20 @@ function closeWin(done) {
     setDraft(key, null);
   }
   win = null; box.close(); focusOn(opener);
-  if (drafts()[key]) toast('書きかけを残しました。次に開くと戻ります。');
+  if (!drafts()[key]) return;
+  toast('書きかけを残しました。次に開くと戻ります。');
+  disk.flush?.(DRAFTS).catch(() => toast('書きかけを端末に保存できませんでした。アプリを閉じるまでは残っています。'));
 }
 // 保存できたら閉じる。できなければ、書いたものを残したまま開いておく
 async function closeAfter(job) {
-  if (!store.remote && !await job) return false;
+  const mine = win;
+  if (!store.remote) { // 書き終わりを待つ間の二度押しで、同じものが2つ入らないように busy を付ける
+    if (mine) mine.busy = true;
+    const ok = await job;
+    if (mine) mine.busy = false;
+    if (!ok) return false;
+    if (win !== mine || !mine) { if (mine) setDraft(mine.key, null); return true; } // 待つ間に、通知などで窓が閉じていた
+  }
   const { key, was } = win, draft = { values: written(win.box), was, at: Date.now() };
   closeWin(true);
   if (store.remote) job.then(ok => { if (!ok) setDraft(key, draft); }); // 返事を待たずに閉じたので、失敗と分かったら書きかけに戻す
@@ -796,7 +877,7 @@ async function closeAfter(job) {
 }
 for (const box of document.querySelectorAll('dialog')) {
   // 閉じる動きの間（0.2秒）は、まだ窓が見えている。二度押しなどが届いても、何も起こさない
-  for (const type of ['click', 'input', 'change', 'submit']) box.addEventListener(type, e => { if (win?.box !== box) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  for (const type of ['click', 'input', 'change', 'submit']) box.addEventListener(type, e => { if (win?.box !== box || win.busy) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   box.querySelector('.x').onclick = () => closeWin();
   box.addEventListener('cancel', e => { e.preventDefault(); closeWin(); }); // Escや、Androidの「戻る」
   // Escを続けて押すと、上の確認を通らずに閉じるブラウザがある。閉じた直後に同じ窓を開き直したとき（複製）は、もう開いているので何もしない
@@ -823,7 +904,8 @@ for (const box of document.querySelectorAll('dialog')) {
 // 長い文を書く窓は、キーボードを除いた残りの高さに合わせる。狭いときは、設問と回答だけにする
 const view = window.visualViewport;
 function fitWin() {
-  if (!win?.box.classList.contains('write') || !view || view.scale > 1.01) return;
+  if (!win || !view || view.scale > 1.01 || !(native || win.box.classList.contains('write'))) return;
+  native?.fit(win.box);
   const { style, classList } = win.box;
   style.setProperty('--vh', view.height + 'px'); style.setProperty('--vt', view.offsetTop + 'px');
   classList.toggle('tight', view.height < 480 && document.activeElement.classList.contains('paper'));
@@ -882,6 +964,7 @@ $('form').addEventListener('submit', async e => {
   const rec = later ? { ...base, status: 'deck' } : { ...base, status: 'like', stage: $('f-stage').value || STAGES[0], hist: [], events: title ? [{ id: shortId(), date, time, title, done: false }] : [] };
   if (!await closeAfter(save(id, rec))) return;
   asking = null;
+  if (!later && title) dated(date);
   if (later) { location.hash = 'cards'; render(true); return toast(`「${v.name}」を「さがす」に入れました。`); }
   location.hash = page({ id });
 });
@@ -913,12 +996,12 @@ $('find').onclick = () => {
 $('f-del').onclick = async () => {
   const id = editing, c = find(id), before = records[id] || null;
   const more = [c.events.length && `予定${c.events.length}件`, c.notes.length && `面接記録${c.notes.length}件`].filter(Boolean).join('と');
-  if (more && !confirm(`「${c.name}」を削除します。${more}も消えます。`)) return;
+  if (more && !await sure(`「${c.name}」を削除します。${more}も消えます。`, '削除')) return;
   // 最初から入っている会社は「消した」という印を残さないと、次に開いたとき戻ってしまう
   if (!await closeAfter(given(c) ? save(id, { status: 'gone' }) : putBack(id, null))) return;
   undo = { id, before };
   if (onCompany(location.hash)) location.hash = 'board'; else render(true);
-  toast(`「${c.name}」を削除しました。`, '元に戻す', () => { undo = null; putBack(id, before); });
+  offerUndo(`「${c.name}」を削除しました。`, () => { undo = null; return putBack(id, before); });
 };
 
 // ===== 予定、面接の記録、ESの編集 =====
@@ -933,7 +1016,7 @@ async function dropItem(list, name) {
   refresh();
   const { id, item } = target, old = itemOf(list);
   if (!await closeAfter(save(id, { [list]: (find(id)?.[list] || []).filter(x => x.id !== item) }))) return;
-  if (old) toast(`${name}を削除しました。`, '元に戻す', () => saveItem(list, id, old));
+  if (old) offerUndo(`${name}を削除しました。`, async () => await saveItem(list, id, old) || (find(id) ? false : null)); // 会社ごと消えていたら、戻す先がない
 }
 // 年だけなど途中まで入れた日付は、空と同じ値で届く。黙って日付なしで保存しないように、別に調べる
 function dateTrouble(el, old) {
@@ -966,8 +1049,20 @@ $('event-form').addEventListener('submit', async e => {
   const trouble = !id ? '会社を選んでください。' : !title ? '内容を入れてください。' : whenTrouble($('v-date'), $('v-time'), old?.date);
   if (trouble) return toast(trouble);
   const added = !target.id;
-  if (await closeAfter(saveItem('events', id, { id: target.item || shortId(), date, time, title, done: old ? old.done : false })) && added) toast(`${find(id)?.name || ''}の${title}を入れました。`);
+  if (!await closeAfter(saveItem('events', id, { id: target.item || shortId(), date, time, title, done: old ? old.done : false }))) return;
+  dated(date);
+  if (added) toast(`${find(id)?.name || ''}の${title}を入れました。`);
 });
+// iPhone版では、Googleの代わりに、iPhoneのカレンダーの追加画面を開く。保存する前でも、いま欄にある日時で入れる
+if (native) $('v-google').onclick = async () => {
+  const trouble = !$('v-date').value ? '日付を入れてください。' : whenTrouble($('v-date'), $('v-time'));
+  if (trouble) return toast(trouble);
+  const c = { id: `${target.id}-${target.item}`, name: label(find(target.id)), next: $('v-title').value.trim(), due: $('v-date').value, time: $('v-time').value };
+  const got = await native.addCalendar(c, eventTitle(c));
+  if (got === 'saved') toast('カレンダーに入れました。');
+  if (got === 'denied') toast('カレンダーへの追加が許可されていません。iPhoneの「設定」から「ジクログ」を選んで許可してください。');
+  if (got === 'failed') give('jikulog-yotei.ics', '', makeCalendar([c])); // 追加画面を開けないときは、予定のファイルを渡す
+};
 $('v-del').onclick = () => dropItem('events', '予定');
 
 const TEMPLATE = '【聞かれたこと】\n・\n\n【答えたこと】\n・\n\n【相手の反応・会社の雰囲気】\n・\n\n【次に直すこと】\n・';
@@ -1037,7 +1132,7 @@ $('sheet-form').addEventListener('submit', async e => {
 });
 $('e-del').onclick = async () => {
   const { id } = target, before = records[id];
-  if (await closeAfter(putBack(id, null)) && before) toast('回答を削除しました。', '元に戻す', () => putBack(id, before));
+  if (await closeAfter(putBack(id, null)) && before) offerUndo('回答を削除しました。', () => putBack(id, before));
 };
 
 // ===== 操作の受け口 =====
@@ -1049,7 +1144,7 @@ const actions = {
   tune: () => { tuning = !tuning; render(true); },
   weigh: () => { weighing = !weighing; rankWas = weighing ? placesNow() : null; grading = held = null; render(true); },
   suggest: async () => { if (await saveWeights(suggestWeights(countReasons(companies()), weights()))) toast('理由に多く挙げた軸を「重視」にしました。'); },
-  undo: () => { const u = undo; if (!u) return; undo = null; asking = null; putBack(u.id, u.before).then(() => render(true)); },
+  undo: () => { const u = undo; if (!u) return; undo = null; asking = null; putBack(u.id, u.before).then(ok => { if (!ok) undo = u; render(true); }); },
   next: async () => {
     // iPhoneでは、ボタンを押しても入力欄から焦点が外れない。打った直後の分も、ここで保存する
     const job = saveWhy();
@@ -1059,22 +1154,52 @@ const actions = {
   add: () => openEdit(null),
   bulk: openBulk,
   unsearch: () => { word = query = type = ''; finding = false; render(true); },
-  before: () => { if (confirm('ファイルを読み込む前の記録に戻します。そのあとに書いたものは消えます。よろしいですか。')) swapBefore(); },
-  savebroken: () => download('jikulog-yomenakatta.txt', 'text/plain;charset=utf-8', store.broken()),
-  dropbroken: () => { if (confirm('読めなかった記録を消しますか。元には戻せません。')) { store.dropBroken(); render(true); } },
-  calendar: () => { download('jikulog-shimekiri.ics', 'text/calendar;charset=utf-8', makeCalendar(withDue())); toast('保存したファイルを開くと、カレンダーに入ります。'); },
+  before: async () => { if (await sure('ファイルを読み込む前の記録に戻します。そのあとに書いたものは消えます。よろしいですか。', '戻す')) swapBefore(); },
+  savebroken: () => give('jikulog-yomenakatta.txt', 'text/plain;charset=utf-8', store.broken()),
+  dropbroken: async () => { if (await sure('読めなかった記録を消しますか。元には戻せません。', '消す')) { store.dropBroken(); render(true); } },
+  calendar: async () => { if (await give('jikulog-shimekiri.ics', 'text/calendar;charset=utf-8', makeCalendar(withDue()))) toast(native ? '予定のファイルを渡しました。' : '保存したファイルを開くと、カレンダーに入ります。'); },
   import: () => $('file').click(),
-  export: () => {
+  export: async () => {
     const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('');
-    download(`jikulog-${day}.json`, 'application/json', makeBackup(records));
+    if (!await give(`jikulog-${day}.json`, 'application/json', makeBackup(records))) return;
     stamp(BACKUP_AT, Date.now());
     render(true);
     toast('記録をファイルに書き出しました。');
   },
   copy: () => copyText(axisText()),
+  // ここから下のボタンは、iPhone版だけにある
+  notify: async () => {
+    const ok = await native.allow();
+    stamp(NOTIFY, 1); remind(0); render(true);
+    if (ok) toast(withDue().length && !notices().length ? noNotice() + '次に入れた予定から知らせます。' : '締切と面接の前に知らせます。'); else toast('通知が止められています。iPhoneの「設定」の「通知」から「ジクログ」を選び、許可してください。', '設定を開く', native.openSettings);
+  },
+  nonotify: () => { stamp(NOTIFY, 2); remind(0); render(true); if (location.hash !== '#data') toast('知らせません。「記録と設定」で、いつでも変えられます。'); },
+  hidenames: () => { stamp(NO_NAME, 1); remind(0); render(true); },
+  shownames: () => { stamp(NO_NAME, 0); remind(0); render(true); },
+  settings: () => native.openSettings(),
+  trial: async () => {
+    const some = native.samples(iso(new Date()));
+    if (!await write(() => store.saveAll(some))) return;
+    disk.setItem(TRIAL, JSON.stringify(some));
+    location.hash = 'board'; render(true); scrollTo(0, 0);
+  },
+  untrial: async () => {
+    const ids = trialIds(), warning = trialWarning();
+    if (warning && !await sure(warning, '消す')) return;
+    const before = Object.fromEntries(ids.map(id => [id, records[id]]));
+    if (!await write(() => store.removeAll(ids))) return;
+    undo = null; asking = null; render(true);
+    offerUndo('見本を消しました。', () => write(() => store.saveAll(before)));
+  },
 };
+// ファイルを渡す。iPhone版では共有の画面を出す。取りやめたときと、作れなかったときは false
+async function give(name, type, text) {
+  if (!native) { download(name, type, text); return true; }
+  try { return await native.share(name, text); }
+  catch { toast('ファイルを渡せませんでした。空き容量を確かめて、もう一度押してください。'); return false; }
+}
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast('コピーしました。'); }
+  try { await (native ? native.copy(text) : navigator.clipboard.writeText(text)); toast('コピーしました。'); }
   catch { toast('コピーできませんでした。'); }
 }
 main.addEventListener('click', e => {
@@ -1125,6 +1250,7 @@ main.addEventListener('change', async e => {
   if (done) justDone.add(id + check); else justDone.delete(id + check);
   if (!await mark(done)) { justDone.delete(id + check); return render(true); } // 保存できなければ印も戻す
   if (!done) return;
+  native?.tap();
   // 済みにしたら、続けてすることを1回で終われるように出す。勝手には進めない
   const c = find(id), x = itemOf('events', id, check), acts = ['元に戻す', () => { justDone.delete(id + check); mark(false); }];
   if (isMeet(x.title)) acts.unshift('記録を書く', () => openMemo(id, '', { title: x.title, ...(x.date && { date: x.date }) }));
@@ -1179,7 +1305,7 @@ addEventListener('hashchange', () => {
 });
 
 // ===== 画面を離れるときと、戻ってきたとき =====
-function leave() { keepDraft(); saveWhy(); }
+function leave() { keepDraft(); saveWhy(); remind(0); }
 // 開いたまま日付が変わることも、ほかのタブで直していることもある。戻ってきたら読み直して描く
 function comeBack() {
   if (!records || win) return;
@@ -1211,13 +1337,19 @@ function restore() {
 async function start(saved) {
   draft = saved && saved.fields ? saved : null;
   let first = true;
-  store = await openStore(
-    all => { records = all; render(); if (first) { first = false; queueMicrotask(restore); } },
+  const open = () => openStore(
+    all => { records = all; render(); remind(); if (first) { first = false; queueMicrotask(restore); } },
     text => { records ? toast(text) : main.innerHTML = `<p class="lead">${esc(text)}</p>`; });
+  if (native) {
+    try { store = await open(); } catch { return native.cannotRead(main, start); }
+    native.ready({ leave, comeBack: () => { comeBack(); remind(0); }, company: id => { location.hash = find(id) ? page({ id }) : 'board'; } });
+  } else store = await open();
   $('where').textContent = store.where; $('where').hidden = !store.blocked;
   if (!records) return;
   render(!asking); // 保存場所の説明や、読めなかった記録の知らせは、ここで初めて出せる
   if (!win) offerDraft();
+  if (disk.reset) dated(withDue()[0]?.due); // 通知の設定も読めなかったので、聞き直す
+  if (disk.lost) toast(disk.lost);
 }
 hot?.ready ? hot.ready(start) : start(hot?.data);
 }

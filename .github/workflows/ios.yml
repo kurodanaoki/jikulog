@@ -1,0 +1,140 @@
+name: iPhone版の試し組み
+
+# 署名はせず、シミュレータで動かして画面を残すだけ。App Store へ送るのは codemagic.yaml。
+# 秘密の鍵は使わない。ここに足さないこと（公開のリポジトリなので、鍵は置かない決まり）
+on:
+  workflow_dispatch: # 画面のボタンは、このファイルが main にもあるときだけ出る
+  push:
+    branches: [ios-app]
+    paths-ignore: ['docs/**', 'store/**', '**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 先に安いUbuntuで確かめ、だめならMacを動かさない
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node tests/check.js
+      - run: node tools/build-ios.mjs
+
+  sim:
+    needs: web
+    # Capacitor 9 には Xcode 27 が要り、入っているのはこのイメージだけ（macos-26 は Xcode 26 まで）
+    runs-on: xcode-27
+    timeout-minutes: 60
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    steps: &steps
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Xcodeと時刻をそろえる
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          sudo systemsetup -settimezone Asia/Tokyo || true # 締切の「今日」を日本の日付で見る
+          date
+
+      - name: 中身を作ってiOSへ入れる
+        run: |
+          npm ci
+          node tools/build-ios.mjs
+          npx cap sync ios
+          plutil -lint ios/App/App/Info.plist ios/App/App/PrivacyInfo.xcprivacy ios/App/App.xcodeproj/project.pbxproj ios/UITests/UITests.xcodeproj/project.pbxproj
+
+      - name: シミュレータ用に組み立てる
+        run: |
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+
+      # 実機用でだけ出る間違いを、Codemagicの無料の分を使う前に見つける
+      - name: 実機用にも組み立ててみる（署名なし）
+        run: |
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+          test -f build/Build/Products/Release-iphoneos/App.app/PrivacyInfo.xcprivacy
+
+      # iOS 27.0 のシミュレータは止まる不具合があり（runner-images #15609）、27.2 が勧められている
+      - name: シミュレータを起動する
+        timeout-minutes: 20
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro" or .name == "iPhone 17")] | sort_by(.name) | last | .udid // empty')
+          if [ -z "$udid" ]; then
+            xcrun simctl list devices available
+            echo "::error::iOS 27.2 の iPhone が見つかりません。上の一覧を見て、ios.yml の名前と版を直してください"
+            exit 1
+          fi
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          # 文字を打つ試験のじゃまになる、キーボードの最初の案内を出さない
+          xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/App.app
+
+      - name: 起動して画面を撮る
+        timeout-minutes: 10
+        run: |
+          mkdir -p shots
+          for look in light dark; do
+            xcrun simctl ui "$UDID" appearance $look
+            # 起動の途中で地の色がずれないかは、動画をコマ送りして見る
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "shots/launch-$look.mov" & video=$!
+            sleep 3
+            pid=$(xcrun simctl launch --terminate-running-process "$UDID" io.github.kurodanaoki.jikulog | awk '{print $2}')
+            sleep 20
+            kill -INT $video; wait $video || true
+            xcrun simctl io "$UDID" screenshot "shots/first-$look.png"
+            ps -p "$pid" > /dev/null || { echo "::error::起動した後にアプリが落ちました（$look）"; exit 1; }
+          done
+          xcrun simctl ui "$UDID" appearance light
+
+      - name: 画面を自動で動かして確かめる
+        timeout-minutes: 25
+        run: |
+          xcodebuild test -project ios/UITests/UITests.xcodeproj -scheme UITests \
+            -destination "id=$UDID" -derivedDataPath build-ui -resultBundlePath ui.xcresult \
+            -parallel-testing-enabled NO ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+
+      - name: 撮った画面を取り出す
+        if: ${{ !cancelled() }}
+        run: |
+          [ ! -d ui.xcresult ] || xcrun xcresulttool export attachments --path ui.xcresult --output-path shots/ui
+          # 落ちたときの記録
+          find ~/Library/Logs/DiagnosticReports -name 'App-*.ips' -exec cp {} shots/ \; 2>/dev/null || true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-${{ github.job }}-${{ github.run_attempt }}
+          path: shots
+          if-no-files-found: warn
+          retention-days: 14
+
+  # xcode-27 は、空きのMacが見つからず15分で取り消されることがある（runner-images #15616）。
+  # 1つも手順が動かなかったときだけ、もう1回並び直す。動いた後の失敗はやり直さない
+  sim-again:
+    needs: [web, sim]
+    if: ${{ !cancelled() && needs.web.result == 'success' && needs.sim.outputs.started != 'yes' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps: *steps

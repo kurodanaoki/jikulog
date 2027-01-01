@@ -1,0 +1,45 @@
+# App Store Connect（TestFlight）へ送る組み立て。手順は docs/ios.md。
+# 鍵・証明書・パスワードは Codemagic の画面だけに置く。このファイルにもGitHubにも書かない
+workflows:
+  testflight:
+    name: TestFlightへ送る
+    instance_type: mac_mini_m2 # 個人の無料の分（月250分）が使えるのはこの機械だけ
+    max_build_duration: 45
+    integrations:
+      app_store_connect: jikulog # Codemagic の画面で付けた、APIキーの呼び名
+    environment:
+      node: 24
+      xcode: 27.2 # GitHub Actions の試し組みと同じ版にする
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: io.github.kurodanaoki.jikulog
+      vars:
+        XCODE_PROJECT: ios/App/App.xcodeproj
+        XCODE_SCHEME: App
+    # triggering は書かない。無料の分を使い切らないよう、画面の「Start new build」でだけ動かす
+    scripts:
+      - name: 部品を入れて、確かめる
+        script: |
+          npm ci
+          node tests/check.js
+      - name: アプリの中身を作る（問い合わせ先が空なら、ここで止まる）
+        script: node tools/build-ios.mjs --release
+      - name: iOSのプロジェクトへ入れる
+        script: npx cap sync ios
+      - name: 署名の設定
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: 組み立てる
+        # 組み立て番号は毎回増えないと受け取ってもらえない。Codemagicの通し番号を使う
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" \
+            --archive-xcargs "COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=$PROJECT_BUILD_NUMBER"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # 送るところまで。自分で試す（内部テスト）のに審査は要らない
+        submit_to_testflight: false
+        # 本番の審査は、App Store Connect の画面で本人が確かめてから出す
+        submit_to_app_store: false

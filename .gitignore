@@ -6,3 +6,9 @@ node_modules/
 .clasprc.json
 # iPhone版。www は tools/build-ios.mjs が public から作る
 www/
+# 署名の鍵。公開のリポジトリなので、どこに置いても入らないようにする
+*.p8
+*.p12
+*.pem
+*.cer
+*.mobileprovision

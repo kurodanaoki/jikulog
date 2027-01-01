@@ -45,7 +45,7 @@ function readBackup(text, stages, reasons) {
   let data;
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('ジクログの記録ファイルではないようです。'); }
   if (!data || data.kind !== BACKUP_KIND || !data.records || typeof data.records !== 'object') throw new Error('ジクログの記録ファイルではないようです。');
-  if (![1, 2].includes(data.version)) throw new Error('新しい版のジクログで作られたファイルです。ページを開き直してから試してください。');
+  if (![1, 2].includes(data.version)) throw new Error(`新しい版のジクログで作られたファイルです。${globalThis.native ? 'アプリを新しくしてから' : 'ページを開き直してから'}試してください。`);
   const LENGTH = { name: 80, field: 40, biz: 300, place: 60, url: 400, mypage: 400, next: 100, note: 1000, why: 300 };
   const text_ = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
   const items = (list, max, read) => (Array.isArray(list) ? list.slice(0, max).filter(x => x && typeof x === 'object' && /^[a-z0-9]{1,40}$/.test(x.id)).map(read).filter(Boolean) : []);

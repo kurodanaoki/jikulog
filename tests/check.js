@@ -78,4 +78,105 @@ assert(T.googleCalendarUrl({ name: 'A', next: '面接', due: '2027-03-01', time:
 // 最初から入っている会社
 assert.equal(new Set(T.STARTER.map(c => c.id)).size, T.STARTER.length);
 for (const c of T.STARTER) assert(/^s-[a-z0-9]+$/.test(c.id) && c.url.startsWith('https://') && c.name && c.biz && c.place);
-console.log('OK 書き出しと読み込み、壊れた記録の補い、カレンダー、会社くらべ、会社カード');
+
+// ===== iPhone版の計算（app-ios/plan.js） =====
+{
+  const ios = f => fs.readFileSync(path.join(__dirname, '..', 'app-ios', f), 'utf8');
+  const P = vm.runInThisContext(`(()=>{${ios('companies.js')}${ios('plan.js')};return {STARTER,samples,packFile,unpackFile,noticePlan,calendarEvent,NOTICE_MAX}})()`);
+  // ファイルの検算：途中で切れたもの、1文字違うもの、番号だけ違うものを見分ける
+  const text = JSON.stringify({ a: '改行\n絵文字😀\ud800' }), file = P.packFile(12, text);
+  assert.deepEqual(P.unpackFile(file), { n: 12, text });
+  for (let i = 0; i < file.length; i++) assert.equal(P.unpackFile(file.slice(0, i)), null, `${i}文字で切れたファイル`);
+  assert.equal(P.unpackFile(file.replace('改', '回')), null); assert.equal(P.unpackFile(file.replace('12', '13')), null); assert.equal(P.unpackFile(file + 'x'), null);
+
+  // 知らせる時刻。時刻は端末の時差で数えるので、どこで動かしても同じ結果になる
+  const ev = (date, time, title, o) => ({ c: 'c-a', e: date + time + title, name: 'A社', title, date, time, due: /締切/.test(title), meet: /面接/.test(title), ...o });
+  const now = new Date(2027, 2, 4, 9, 0), pad = n => String(n).padStart(2, '0'), when = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const plan = (list, noName, at = now) => P.noticePlan(list, noName, at).map(x => `${when(x.schedule.at)} ${x.title}／${x.body}`);
+  assert.deepEqual(plan([ev('2027-03-05', '', 'ES締切')]), ['2027-03-04 20:00 A社：ES締切／明日 3月5日（金）', '2027-03-05 08:00 A社：ES締切／今日 3月5日（金）']);
+  assert.deepEqual(plan([ev('2027-03-05', '23:59', 'ES締切')]), ['2027-03-04 20:00 A社：ES締切／明日 3月5日（金）23:59まで', '2027-03-05 08:00 A社：ES締切／今日 3月5日（金）23:59まで']);
+  assert.deepEqual(plan([ev('2027-03-05', '13:30', '面接')]), ['2027-03-04 20:00 A社：面接／明日 3月5日（金）13:30から', '2027-03-05 11:30 A社：面接／今日 3月5日（金）13:30から']);
+  assert.equal(plan([ev('2027-03-05', '07:00', 'ES締切')])[1].slice(0, 16), '2027-03-05 05:00'); // 8時では間に合わない締切
+  assert.deepEqual(plan([ev('2027-03-06', '01:00', '面接')]), ['2027-03-05 20:00 A社：面接／明日 3月6日（土）01:00から', '2027-03-05 23:00 A社：面接／明日 3月6日（土）01:00から']); // 2時間前が前の日になる
+  assert.deepEqual(plan([ev('2028-01-01', '', 'ES締切')]).map(x => x.slice(0, 16)), ['2027-12-31 20:00', '2028-01-01 08:00']); // 年をまたぐ
+  assert.deepEqual(plan([ev('2027-03-04', '', 'ES締切')]), []); assert.deepEqual(plan([ev('2027-03-04', '13:30', '面接')]).map(x => x.slice(0, 16)), ['2027-03-04 11:30']); // 過ぎた時刻は入れない
+  assert.deepEqual(plan([ev('2027-03-05', '', 'ES締切')], false, new Date(2027, 2, 4, 20, 0)).length, 1); // ちょうどの時刻は、すぐ鳴ってしまうので入れない
+  for (const t of plan([ev('2027-03-05', '', 'A社のES締切'), ev('2027-03-05', '10:00', 'A社 面接'), ev('2027-03-05', '', 'A社に電話')], true)) assert(!t.includes('A社') && /(締切|面接や説明会|予定)があります/.test(t), t);
+  // 近い順に60件。番号は重ならず、32ビットに収まり、作り直しても同じ
+  const many = P.noticePlan(Array.from({ length: 200 }, (_, i) => ev(`2027-${pad(4 + i % 9)}-${pad(1 + i % 28)}`, '', 'ES締切' + i)).reverse(), false, now);
+  assert.equal(many.length, P.NOTICE_MAX); assert(many.every((x, i) => !i || many[i - 1].schedule.at <= x.schedule.at)); assert.equal(new Set(many.map(x => x.id)).size, 60);
+  for (const x of many) assert(Number.isInteger(x.id) && x.id > 0 && x.id <= 0x7fffffff && x.schedule.at instanceof Date && x.sound);
+  const twin = [ev('2027-03-09', '', 'ES締切'), ev('2027-03-09', '', 'ES締切')]; assert.equal(new Set(P.noticePlan(twin, false, now).map(x => x.id)).size, 4);
+  assert.equal(P.noticePlan([ev('2027-03-09', '', 'x', { e: 'k' })], false, now)[0].id, P.noticePlan([ev('2027-04-01', '10:00', 'y', { e: 'k' })], true, now)[0].id);
+
+  // カレンダー：終日は同じ日で終わり、時刻ありは1時間。月末の23時台も次の日へ進む
+  const day = P.calendarEvent({ due: '2027-12-31', time: '' }, 'x'), hour = P.calendarEvent({ due: '2027-12-31', time: '23:30' }, 'x');
+  assert(day.isAllDay && day.startDate === new Date(2027, 11, 31).getTime() && day.endDate === day.startDate); assert(!hour.isAllDay && when(new Date(hour.endDate)) === '2028-01-01 00:30');
+
+  // 見本：実在の8社は入れず、書き出して読み込んでも変わらない形で、idは見本の印で始まる
+  assert.deepEqual(P.STARTER, []);
+  const sample = P.samples('2027-02-27');
+  assert.deepEqual(restore(T.makeBackup(sample)), sample); assert.deepEqual(T.mend(sample), sample);
+  for (const [id, r] of Object.entries(sample)) { assert(/^[ce]-mihon\d+$/.test(id)); if (r.name) assert(r.name.startsWith('みほん') && !T.STARTER.some(c => c.name === r.name)); if (r.company) assert(r.company in sample); }
+  assert.equal(sample['c-mihon1'].events[0].date, '2027-02-28'); assert.equal(sample['c-mihon2'].events[0].date, '2027-03-02');
+}
+// ===== iPhone版の記録の置き場所（app-ios/native.js） =====
+// ファイルをバイトで持つ代わりの端末。容量が足りないときは、切れたファイルを残して失敗する（本物と同じ）。
+// 文字の途中で切れたファイルを utf8 と指定して読むと失敗する所も、本物に合わせてある
+async function checkFiles() {
+  const code = ['plan.js', 'companies.js', 'native.js'].map(f => fs.readFileSync(path.join(__dirname, '..', 'app-ios', f), 'utf8')).join('\n');
+  const fail = (code, message = code) => { throw Object.assign(new Error(message), { code }); }, strict = new TextDecoder('utf-8', { fatal: true });
+  const phone = files => {
+    const box = { files, room: Infinity, unreadable: '', stuck: false };
+    const Filesystem = {
+      async writeFile({ path, data }) { const all = Buffer.from(data); files[path] = all.subarray(0, box.room); if (all.length > box.room) fail('OS-PLUG-FILE-0013'); return { uri: path }; },
+      async readFile({ path, encoding }) {
+        if (!(path in files)) fail('OS-PLUG-FILE-0008');
+        if (box.unreadable && path.includes(box.unreadable)) fail('OS-PLUG-FILE-0013');
+        if (!encoding) return { data: files[path].toString('base64') };
+        try { return { data: strict.decode(files[path]) }; } catch { return fail('OS-PLUG-FILE-0013'); }
+      },
+      async rename({ from, to }) { if (box.stuck) fail('OS-PLUG-FILE-0013'); files[to] = files[from]; delete files[from]; },
+      async deleteFile({ path }) { delete files[path]; },
+      async readdir({ path }) { const all = Object.keys(files).filter(k => k.startsWith(path + '/')); return all.length ? { files: all.map(k => ({ name: k.slice(path.length + 1) })) } : fail('OS-PLUG-FILE-0008'); },
+    };
+    const el = { style: { setProperty() {} }, classList: { toggle() {} }, append() {}, remove() {} }, window = {};
+    vm.runInNewContext(code, { window, document: { body: el, createElement: () => el }, Capacitor: { registerPlugin: name => ({ Filesystem }[name] || {}) }, TextDecoder, Uint8Array, atob, setTimeout: work => setImmediate(work) });
+    return Object.assign(box, { disk: window.native.disk });
+  };
+  const KEY = 'jikulog-v1', A = 'jikulog/kiroku-a.txt', B = 'jikulog/kiroku-b.txt', put = async (d, key, value) => { d.setItem(key, value); await d.flush(key); };
+  const broken = d => d.keys().filter(k => k.startsWith('jikulog-broken-')).map(k => d.getItem(k)).join('\n');
+  const open = async files => { const p = phone(files); await p.disk.load(); return p; };
+
+  // 2回書いたあと、新しい方をどのバイトで切っても、1つ前の記録で開き、知らせる。次に開いたときは、もう知らせない
+  const base = {}, first = await open(base); await put(first.disk, KEY, '前の「さくら」'); await put(first.disk, KEY, '新しい「さくら」😀');
+  assert.deepEqual(Object.keys(base).sort(), [A, B]);
+  for (let cut = 0; cut < base[B].length; cut++) {
+    const files = { ...base, [B]: base[B].subarray(0, cut) }, p = await open(files);
+    assert.equal(p.disk.getItem(KEY), '前の「さくら」', `${cut}バイト`); assert(p.disk.lost, `${cut}バイトで切れても知らせる`); await p.disk.flush(KEY);
+    const next = await open(files); assert.equal(next.disk.getItem(KEY), '前の「さくら」'); assert(!next.disk.lost);
+  }
+  // 両方をどこで切っても開ける。中身は、空き容量がなくてもよけてあり、そのあと何度保存しても残る
+  for (let cut = 30; cut < base[A].length; cut++) {
+    const files = { [A]: base[A].subarray(0, cut), [B]: base[B].subarray(0, cut) }, kept = files[A].toString(), p = phone(files);
+    p.room = 0; await p.disk.load(); assert.equal(p.disk.getItem(KEY), null); assert(broken(p.disk).includes(kept), `${cut}バイト`);
+    await assert.rejects(put(p.disk, KEY, 'x')); p.room = Infinity; for (const n of [1, 2, 3]) await put(p.disk, KEY, '次の記録' + n);
+    const next = await open(files); assert.equal(next.disk.getItem(KEY), '次の記録3'); assert(broken(next.disk).includes(kept));
+    for (const k of next.disk.keys().filter(k => k.startsWith('jikulog-broken-'))) next.disk.removeItem(k);
+    assert.equal(broken((await open(files)).disk), '');
+  }
+  // 最初の書き込みが途中で切れても、次に開ける
+  for (let room = 0; room < 60; room++) { const files = {}, p = await open(files); p.room = room; await assert.rejects(put(p.disk, KEY, '株式会社さくらの記録')); const next = await open(files); await put(next.disk, KEY, 'x'); assert.equal((await open(files)).disk.getItem(KEY), 'x'); }
+  // 書きかけと印だけが、切れていても、本当に読めなくても、記録は開く。そのあと書いた印は、次も残る
+  const marks = { ...base }, used = await open(marks);
+  for (const n of [1, 2, 3, 4]) await put(used.disk, 'jikulog-notify', '前の印' + n);
+  for (const unreadable of ['', 'kakikake']) {
+    const files = unreadable ? { ...marks } : { ...base, 'jikulog/kakikake-a.txt': Buffer.from([0x6a, 0xe3, 0x81]), 'jikulog/kakikake-b.txt': Buffer.from([0x6a, 0xe3]) }, p = phone(files);
+    p.unreadable = unreadable; await p.disk.load(); assert.equal(p.disk.getItem(KEY), '新しい「さくら」😀'); assert(p.disk.lost && p.disk.reset);
+    await put(p.disk, 'jikulog-notify', 1); assert.equal((await open(files)).disk.getItem('jikulog-notify'), '1');
+  }
+  // 記録が本当に読めないときと、壊れた中身をよけられないときは、何も書かずに止まる
+  for (const [files, o] of [[{ ...base }, { unreadable: 'kiroku' }], [{ [A]: base[A].subarray(0, 50) }, { stuck: true }]]) { const before = { ...files }, p = Object.assign(phone(files), o); await assert.rejects(p.disk.load()); assert.deepEqual(files, before); }
+}
+process.exitCode = 1; // 返事を待ったまま終わったときも、失敗にする
+checkFiles().then(() => { process.exitCode = 0; console.log('OK 書き出しと読み込み、壊れた記録の補い、カレンダー、会社くらべ、会社カード、iPhone版の知らせと見本と記録の置き場所'); });

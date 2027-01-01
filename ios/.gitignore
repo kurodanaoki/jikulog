@@ -11,3 +11,9 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# 署名の鍵。公開のリポジトリなので、まちがっても入れない
+*.p8
+*.p12
+*.pem
+*.mobileprovision

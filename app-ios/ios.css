@@ -1,0 +1,24 @@
+/* iPhone版だけの見た目の足し分。style.css のあとに読む。--top は時計やDynamic Islandの高さ、--low はホームバーの高さ */
+:root{--top:env(safe-area-inset-top,0px);--low:env(safe-area-inset-bottom,0px)}
+html,body{overscroll-behavior-x:none}
+a,button,summary,nav,.band{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* 上の帯と、その下で止まる帯 */
+header{padding-top:var(--top)}
+.band,.tabs{top:calc(53px + var(--top))}
+.rank{scroll-margin-block:calc(64px + var(--top)) calc(64px + var(--low))}
+
+/* 下から出る窓。キーボードが出たら、その上に載せる（--kb は native.js の fit が入れる） */
+dialog:not(.write){margin-bottom:var(--kb,0px);max-height:min(86dvh,calc(var(--vh,100dvh) - var(--top) - 8px));scroll-padding:60px 0 92px}
+.typing .end{padding-bottom:12px}.typing .others{display:none}
+/* 長い文を書く窓は画面いっぱいなので、時計の分だけ下げる */
+.write .win-bar{flex:none;min-height:calc(52px + var(--top));padding-top:var(--top)}
+.write form{padding-bottom:max(8px,var(--low))}.write.typing form{padding-bottom:8px}
+
+/* 端末の文字を大きくしている人の画面（native.js の fitText が付ける。--big は何倍か） */
+body{--day:calc(44px*var(--big,1))}.cell>span{min-width:calc(1.8em*var(--big,1));height:calc(1.8em*var(--big,1))}
+.big .even{flex-wrap:wrap}.big .even button{flex:1 0 40%}.big .steps button{font-size:10.5px}.big .cell i{font-size:9.5px}
+
+.ask-tip span{flex:1;padding:10px 0;line-height:1.45}.ask-tip .link{flex:none;padding:0 8px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.set{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:14px;font-weight:600}
+.text .row+p,.text .set+p,.text p+.err{margin-top:12px}.text .err{color:var(--red)}

@@ -3,9 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>ja</string>
+	<!-- 日本語だけのアプリ。これがないと、共有やカレンダーの画面が端末の言語しだいで英語になる -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ja</string>
+	</array>
 	<key>CFBundleDisplayName</key>
-        <string>ジクログ</string>
+	<string>ジクログ</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,8 +25,22 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- 独自の暗号は使っていない。暗号の処理を足したら見直す -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- iOS 17以降は許可なしでカレンダーの画面を出せる。iOS 16では許可が要り、説明文がないとアプリが落ちる。
+	     FullAccess は使わないが、部品（@capacitor/calendar）に呼び出しが入っているので書いておく -->
+	<key>NSCalendarsUsageDescription</key>
+	<string>選んだ締切や面接の予定を、iPhoneのカレンダーに入れるために使います。</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>選んだ締切や面接の予定を、iPhoneのカレンダーに入れるために使います。</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>選んだ締切や面接の予定を、iPhoneのカレンダーに入れるために使います。</string>
+	<!-- iOS 16のカレンダーの画面は、参加者の名前を出すために連絡先を見ることがある -->
+	<key>NSContactsUsageDescription</key>
+	<string>カレンダーの画面で、予定の参加者の名前を表示するために使います。連絡先を保存したり送ったりはしません。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -31,20 +50,14 @@
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
+	<!-- Default は、明るい画面では黒い文字、暗い画面では白い文字になる -->
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>

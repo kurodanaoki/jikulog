@@ -2,5 +2,11 @@
   "appId": "io.github.kurodanaoki.jikulog",
   "appName": "ジクログ",
   "webDir": "www",
-  "ios": { "path": "ios" }
+  "loggingBehavior": "debug",
+  "zoomEnabled": false,
+  "ios": {
+    "path": "ios",
+    "contentInset": "never",
+    "allowsLinkPreview": false
+  }
 }

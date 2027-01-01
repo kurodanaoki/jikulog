@@ -58,6 +58,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url), scope = self.registration.scope;
   // 自分のアプリのファイルだけを扱う。ほかのサイトとの通信には手を出さない
   if (e.request.method !== 'GET' || !url.href.startsWith(scope)) return;
+  // サポートのページは控えに入れていない。部品だけ控えから出すと、問い合わせ先（contact.js）が古いままになる
+  if (/\/support(\.html)?([?#]|$)/.test(e.request.referrer)) return;
   const home = e.request.mode === 'navigate' && [scope, scope + 'index.html'].includes(url.origin + url.pathname);
   e.respondWith((async () => {
     if (home) {
