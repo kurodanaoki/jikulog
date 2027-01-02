@@ -190,6 +190,8 @@ p.none{padding:20px 0;text-align:center;color:var(--sub);font-size:14px}
 /* 入力欄 */
 label,.label{display:block;margin:16px 0 6px;color:var(--sub);font-size:14px;font-weight:600}
 input,textarea,dialog select{width:100%;min-height:46px;padding:10px 12px;border:1px solid light-dark(#c3c9d3,#4a5160);border-radius:6px;background:light-dark(#fff,#13161b);font-size:16px}
+/* iPhoneの日付と時刻の欄は、決めた幅に縮まず、隣の欄に重なって右にはみ出す。標準の見た目を外すと縮む（touch-callout はiPhoneの目印） */
+@supports(-webkit-touch-callout:none){input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;min-width:0}::-webkit-date-and-time-value{min-height:1.5em;text-align:left}}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:-1px}
 textarea{resize:vertical;line-height:1.7}::placeholder{color:light-dark(#6d7687,#8f98a7);opacity:1}
 .pick{display:flex;gap:6px}.even button{flex:1;padding:0 2px;white-space:nowrap}

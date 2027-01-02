@@ -109,6 +109,14 @@ const disk = {
 
 // ===== 知らせ =====
 let wanted = null, sending = null;
+// 頼んだ知らせのうち、端末に入っていない数。schedule は、端末が断っても成功と返すことがあるので、入ったかを聞いて確かめる
+async function missing(list) {
+  for (let i = 0; ; i++) {
+    const have = new Set((await Notices.getPending()).notifications.map(x => x.id)), left = list.filter(x => !have.has(x.id) && x.schedule.at > Date.now()).length;
+    if (!left || i === 3) return left;
+    await wait(300); // 端末が受け付けるまで、少しかかる
+  }
+}
 // いま入っている知らせとくらべて、要らないものを消し、残りを入れる（同じ番号のものは入れ替わる）
 async function send() {
   while (wanted) {
@@ -117,7 +125,9 @@ async function send() {
     const old = (await Notices.getPending()).notifications.map(x => x.id).filter(id => !list.some(x => x.id === id));
     if (old.length) await Notices.cancel({ notifications: old.map(id => ({ id })) });
     // 許可を聞く前に schedule を呼ぶと、iOSの確認がいきなり出てしまう
-    if (list.length && native.allowed === 'granted') await Notices.schedule({ notifications: list });
+    if (native.allowed !== 'granted') { native.missed = 0; continue; }
+    if (list.length) await Notices.schedule({ notifications: list });
+    native.missed = await missing(list);
   }
 }
 
@@ -139,12 +149,13 @@ let asked = 0;
 const native = window.native = {
   disk, samples, plan: noticePlan,
   allowed: '', // 通知の許可。granted / denied / prompt。空は、まだ調べていない
+  missed: 0,   // 入れられなかった知らせの数
   async ask(message, okButtonTitle) {
     if (Date.now() - asked < 800) return false; // 二度押しで小窓を2つ出そうとすると、2つ目は返事が来ない
     asked = Date.now();
     return (await Dialog.confirm({ message, okButtonTitle, cancelButtonTitle: 'やめる' })).value;
   },
-  remind(list) { wanted = list; return sending ||= send().catch(() => {}).finally(() => { sending = null; if (wanted) native.remind(wanted); }); },
+  remind(list) { wanted = list; return sending ||= send().catch(e => { native.missed = 1; console.error('知らせを入れられない', e.message); }).finally(() => { sending = null; if (wanted) native.remind(wanted); }); },
   async allow() {
     try { native.allowed = (await Notices.requestPermissions()).display; } catch { return false; }
     return native.allowed === 'granted';

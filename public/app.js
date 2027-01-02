@@ -478,8 +478,8 @@ function remind(wait = 300) {
   if (!native) return;
   clearTimeout(noticeTimer);
   if (wait) { noticeTimer = setTimeout(remind, wait, 0); return; }
-  const was = native.allowed;
-  if (records) native.remind(notices()).then(() => { if (native.allowed !== was && !win && (location.hash === '#data' || unanswered())) render(true); });
+  const was = native.allowed + native.missed;
+  if (records) native.remind(notices()).then(() => { if (native.allowed + native.missed !== was && !win && (location.hash === '#data' || unanswered())) render(true); });
 }
 // 「知らせる」を選んであるのに、iPhoneの許可がまだの状態。機種を変えて、記録だけが移ったときなど
 const unanswered = () => stamp(NOTIFY) === 1 && native.allowed === 'prompt';
@@ -518,7 +518,7 @@ function nativeData(n, undoImport) {
     <section><h2>締切の知らせ</h2><p>締切は前日の20時と当日の8時、時刻を入れた面接や説明会は前日の20時と2時間前に、通知で知らせます。朝9時より前の締切は、8時の代わりに2時間前に知らせます。</p>
       ${set('通知', pressed('data-do="notify"', state === 1, '知らせる') + pressed('data-do="nonotify"', state !== 1, '知らせない'))}
       ${state === 1 ? set('通知に会社名を', pressed('data-do="shownames"', !stamp(NO_NAME), '出す') + pressed('data-do="hidenames"', !!stamp(NO_NAME), '出さない')) : ''}
-      ${state !== 1 ? '' : stopped ? `<p class="err">iPhoneの設定で、通知が止められています。「設定」の「通知」から「ジクログ」を選び、「通知を許可」を入れてください。</p><div class="row"><button class="btn" data-do="settings">設定を開く</button></div>` : unanswered() ? '<p class="err">iPhoneの許可がまだなので、いまは知らせが届きません。</p><div class="row"><button class="btn" data-do="notify">許可を選ぶ</button></div>' : `<p>${next ? `次の知らせは、${dateText(iso(next))} ${next.toTimeString().slice(0, 5)}です。` : noNotice()}</p>`}</section>
+      ${state !== 1 ? '' : stopped ? `<p class="err">iPhoneの設定で、通知が止められています。「設定」の「通知」から「ジクログ」を選び、「通知を許可」を入れてください。</p><div class="row"><button class="btn" data-do="settings">設定を開く</button></div>` : unanswered() ? '<p class="err">iPhoneの許可がまだなので、いまは知らせが届きません。</p><div class="row"><button class="btn" data-do="notify">許可を選ぶ</button></div>' : native.missed ? '<p class="err">iPhoneに知らせを入れられませんでした。いまは届かないことがあります。</p><div class="row"><button class="btn" data-do="notify">もう一度入れる</button></div>' : `<p>${next ? `次の知らせは、${dateText(iso(next))} ${next.toTimeString().slice(0, 5)}です。` : noNotice()}</p>`}</section>
     <section><h2>Web版や前のiPhoneから移すとき</h2><p>移す元の「記録と設定」で「書き出す」を押し、ファイルをこのiPhoneに送って「ファイル」に保存します。そのあと、上の「読み込む」で選びます。</p>
       <p>読み込んだ会社は上書きされ、ファイルにない会社はそのまま残ります。</p></section>
     <section><h2>見本</h2>${trialIds().length ? '<p>架空の会社の見本が入っています。自分で入れた記録は残して、見本だけを消せます。</p><div class="row"><button class="btn" data-do="untrial">見本を消す</button></div>' : '<p>架空の会社と予定を入れて、動きを試せます。あとで見本だけを消せます。</p><div class="row"><button class="btn" data-do="trial">見本で試す</button></div>'}</section>
@@ -1039,6 +1039,7 @@ function openEvent(id, item, date = '') {
   $('v-del').hidden = !item;
   $('v-google').hidden = !item || !e.date;
   if (item && e.date) $('v-google').href = googleCalendarUrl({ name: label(find(id)), next: e.title, due: e.date, time: e.time });
+  if (native) $('v-title').autofocus = !item; // 入っている予定を見るだけのときは、キーボードで下のボタンを隠さない
   openWin('event', [id, item], { 'v-co': going.length === 1 ? going[0].id : '', 'v-title': e.title, 'v-date': e.date, 'v-time': e.time });
   if (date) { $('v-date').value = date; syncWin($('event')); } // 書きかけが戻っても、日付はいま押した日にする
   if (!id && going.length > 1) $('v-co').focus();

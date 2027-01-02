@@ -67,8 +67,10 @@ final class UITests: JikulogCase {
         press(app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '一次面接'")).firstMatch)
         let calendar = app.webViews.buttons["iPhoneのカレンダーに入れる"].firstMatch
         XCTAssertTrue(calendar.waitForExistence(timeout: slow), "カレンダーのボタンがない")
+        sleep(1)
         keep("0 予定の窓")
-        press(calendar)
+        if !calendar.isHittable { app.webViews.firstMatch.swipeUp() } // 「保存」の下に隠れているとき。場所で押すと「保存」を押してしまう
+        calendar.tap()
         // 追加画面のボタンは、iOSの版や言葉で名前が変わる。キーボードの「完了」と間違えないよう、上の帯の中だけを探す
         let add = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'追加', 'Add', '完了', 'Done'}")).firstMatch
         let shown = add.waitForExistence(timeout: slow)
