@@ -3,9 +3,10 @@ import XCTest
 // シミュレータに入れたアプリを外から動かして、Windowsでは確かめられない所だけを見る。
 // アプリ本体のプロジェクト（App.xcodeproj）を汚さないように、別のプロジェクトに分けてある。
 // 画面の文字で部品を探すので、public/index.html や app-ios/ の文を変えたら、ここも直す
-final class UITests: XCTestCase {
-    private let app = XCUIApplication(bundleIdentifier: "io.github.kurodanaoki.jikulog")
-    private let slow: TimeInterval = 60 // クラウドのMacは、起動した直後がとても遅い
+class JikulogCase: XCTestCase {
+    let app = XCUIApplication(bundleIdentifier: "io.github.kurodanaoki.jikulog")
+    let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard") // ホーム画面、通知、許可の小窓は、アプリではなくiPhone側が出す
+    let slow: TimeInterval = 60 // クラウドのMacは、起動した直後がとても遅い
 
     override func setUp() {
         continueAfterFailure = false
@@ -16,6 +17,81 @@ final class UITests: XCTestCase {
 
     override func tearDown() {
         keep("終わったときの画面") // 失敗したときに、何が出ていたかを見る
+        if (testRun?.failureCount ?? 0) > 0 { // 部品の名前が違って失敗したとき、本当の名前を調べるため
+            let names = XCTAttachment(string: app.debugDescription + "\n\n" + phone.debugDescription)
+            names.name = "部品の一覧"
+            names.lifetime = .keepAlways
+            add(names)
+        }
+    }
+
+    func link(_ label: String) -> XCUIElement {
+        // 「予定」は件数が付いて「予定 3」のように読まれることがある
+        app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    func text(_ label: String) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    }
+
+    func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
+
+final class UITests: JikulogCase {
+    // 見本を入れ、カレンダーに足し、直した見本を消す。部品（ファイル、カレンダー、確認の小窓）が本物で動くかを見る
+    func test0_見本とカレンダーと確認の小窓() {
+        let start = app.webViews.buttons["見本で試す"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: slow), "「見本で試す」がない")
+        start.tap()
+        XCTAssertTrue(text("みほん電機").waitForExistence(timeout: slow), "見本が入らない")
+        keep("0 見本 選考")
+        for tab in ["予定", "ES", "軸", "選考"] {
+            link(tab).tap()
+            sleep(2)
+            keep("0 見本 \(tab)")
+        }
+
+        let company = app.webViews.links.matching(NSPredicate(format: "label CONTAINS 'みほんソフトウェア'")).firstMatch
+        XCTAssertTrue(company.waitForExistence(timeout: slow), "見本の会社を押せない")
+        company.tap()
+        let event = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '一次面接'")).firstMatch
+        XCTAssertTrue(event.waitForExistence(timeout: slow), "見本の予定がない")
+        keep("0 見本 会社")
+        event.tap()
+        let calendar = app.webViews.buttons["iPhoneのカレンダーに入れる"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: slow), "カレンダーのボタンがない")
+        keep("0 予定の窓")
+        calendar.tap()
+        // 追加画面のボタンは、iOSの版や言葉で名前が変わる。キーボードの「完了」と間違えないよう、上の帯の中だけを探す
+        let add = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'追加', 'Add', '完了', 'Done'}")).firstMatch
+        let shown = add.waitForExistence(timeout: slow)
+        sleep(2)
+        keep("0 カレンダーの追加画面")
+        XCTAssertTrue(shown, "カレンダーの追加画面が出ない")
+        add.tap()
+        XCTAssertTrue(text("カレンダーに入れました").waitForExistence(timeout: slow), "カレンダーに入ったと出ない")
+        keep("0 カレンダーに入れた後")
+        app.webViews.buttons["閉じる"].firstMatch.tap()
+
+        // 済みにすると「直した見本」になり、消す前にiPhoneの小窓で確かめる
+        let done = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == '一次面接を済みにする'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: slow), "済みの丸がない")
+        done.tap()
+        sleep(2)
+        link("記録と設定").tap()
+        let erase = app.webViews.buttons["見本を消す"].firstMatch
+        XCTAssertTrue(erase.waitForExistence(timeout: slow), "「見本を消す」がない")
+        erase.tap()
+        let yes = app.alerts.buttons["消す"].firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: slow), "確認の小窓が出ない")
+        keep("0 確認の小窓")
+        yes.tap()
+        XCTAssertTrue(text("見本を消しました").waitForExistence(timeout: slow), "見本が消えない")
     }
 
     func test1_足した会社は閉じて開き直しても残る() {
@@ -55,8 +131,7 @@ final class UITests: XCTestCase {
         let on = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == '知らせる'")).firstMatch
         XCTAssertTrue(on.waitForExistence(timeout: slow), "通知を入れる所が見つからない")
         on.tap()
-        // 許可の小窓はアプリではなくiPhone側が出す。端末の言葉によって文字が変わる
-        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // 端末の言葉によって文字が変わる
         let allow = phone.alerts.buttons.matching(NSPredicate(format: "label IN {'許可', 'Allow'}")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: slow), "通知の許可がたずねられない")
         keep("6 通知の許可")
@@ -83,20 +158,31 @@ final class UITests: XCTestCase {
         XCTAssertTrue(text(name).waitForExistence(timeout: slow), "足した会社が出ない")
         return name
     }
+}
 
-    private func link(_ label: String) -> XCUIElement {
-        // 「予定」は件数が付いて「予定 3」のように読まれることがある
-        app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-    }
+// UITests の後に、ios/UITests/seed.mjs で記録を置いてから動かす。通知の許可は test3 で済んでいる
+final class NoticeTests: JikulogCase {
+    func test_壊れた記録から開き_閉じた後の通知を押すと会社が開く() {
+        let name = "通知の試験社"
+        XCTAssertTrue(text(name).waitForExistence(timeout: slow), "片方が切れた記録から、もう片方で開けない")
+        keep("8 切れた記録から開いた後")
+        sleep(8) // 知らせを入れ終わるのを待つ
+        app.terminate()
 
-    private func text(_ label: String) -> XCUIElement {
-        app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
-    }
-
-    private func keep(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
+        // 知らせは、記録を置いてから6〜7分後に来る。上に出ている間に見つからなければ、通知の一覧から押す
+        let notice = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        if !notice.waitForExistence(timeout: 540) {
+            let top = phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.005))
+            top.press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+            keep("9 通知の一覧")
+            XCTAssertTrue(notice.waitForExistence(timeout: 20), "アプリを閉じた後に、通知が来ない")
+        }
+        keep("9 届いた通知")
+        notice.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: slow), "通知を押してもアプリが開かない")
+        // 「面接記録」は会社のページにしかない
+        XCTAssertTrue(text("面接記録").waitForExistence(timeout: slow), "通知を押しても会社のページが開かない")
+        XCTAssertTrue(text(name).exists)
+        keep("10 通知から開いた会社")
     }
 }
