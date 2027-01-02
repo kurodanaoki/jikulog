@@ -34,6 +34,12 @@ class JikulogCase: XCTestCase {
         app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
     }
 
+    // 飾りの絵が真ん中にある部品は、画面では押せても「押せない」と判定されることがある（件数の付いた「予定」のタブ）。
+    // そのときは、指と同じように場所で押す。本当に押せたかは、呼んだ側が次の画面で確かめる
+    func press(_ part: XCUIElement) {
+        if part.isHittable { part.tap() } else { part.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+    }
+
     func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
@@ -43,55 +49,67 @@ class JikulogCase: XCTestCase {
 }
 
 final class UITests: JikulogCase {
-    // 見本を入れ、カレンダーに足し、直した見本を消す。部品（ファイル、カレンダー、確認の小窓）が本物で動くかを見る
-    func test0_見本とカレンダーと確認の小窓() {
-        let start = app.webViews.buttons["見本で試す"].firstMatch
-        XCTAssertTrue(start.waitForExistence(timeout: slow), "「見本で試す」がない")
-        start.tap()
-        XCTAssertTrue(text("みほん電機").waitForExistence(timeout: slow), "見本が入らない")
+    func test0a_見本を入れて全部のタブを開く() {
+        addSamples()
         keep("0 見本 選考")
-        for tab in ["予定", "ES", "軸", "選考"] {
-            link(tab).tap()
-            sleep(2)
+        // それぞれの画面にしかない文で、本当に移ったかを見る
+        for (tab, sign) in [("予定", "これから"), ("ES", "学生時代に最も力を入れたこと"), ("軸", "会社くらべ"), ("選考", "今週")] {
+            press(link(tab))
+            XCTAssertTrue(text(sign).waitForExistence(timeout: slow), "「\(tab)」を押しても画面が変わらない")
+            sleep(1)
             keep("0 見本 \(tab)")
         }
+    }
 
-        let company = app.webViews.links.matching(NSPredicate(format: "label CONTAINS 'みほんソフトウェア'")).firstMatch
-        XCTAssertTrue(company.waitForExistence(timeout: slow), "見本の会社を押せない")
-        company.tap()
-        let event = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '一次面接'")).firstMatch
-        XCTAssertTrue(event.waitForExistence(timeout: slow), "見本の予定がない")
-        keep("0 見本 会社")
-        event.tap()
+    func test0b_iPhoneのカレンダーに入る() {
+        addSamples()
+        openSampleCompany()
+        press(app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '一次面接'")).firstMatch)
         let calendar = app.webViews.buttons["iPhoneのカレンダーに入れる"].firstMatch
         XCTAssertTrue(calendar.waitForExistence(timeout: slow), "カレンダーのボタンがない")
         keep("0 予定の窓")
-        calendar.tap()
+        press(calendar)
         // 追加画面のボタンは、iOSの版や言葉で名前が変わる。キーボードの「完了」と間違えないよう、上の帯の中だけを探す
         let add = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'追加', 'Add', '完了', 'Done'}")).firstMatch
         let shown = add.waitForExistence(timeout: slow)
         sleep(2)
         keep("0 カレンダーの追加画面")
         XCTAssertTrue(shown, "カレンダーの追加画面が出ない")
-        add.tap()
+        press(add)
         XCTAssertTrue(text("カレンダーに入れました").waitForExistence(timeout: slow), "カレンダーに入ったと出ない")
         keep("0 カレンダーに入れた後")
-        app.webViews.buttons["閉じる"].firstMatch.tap()
+    }
 
-        // 済みにすると「直した見本」になり、消す前にiPhoneの小窓で確かめる
-        let done = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == '一次面接を済みにする'")).firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: slow), "済みの丸がない")
-        done.tap()
+    // 済みにすると「直した見本」になり、消す前にiPhoneの小窓で確かめる
+    func test0c_直した見本は確かめてから消す() {
+        addSamples()
+        openSampleCompany()
+        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == '一次面接を済みにする'")).firstMatch)
         sleep(2)
-        link("記録と設定").tap()
+        keep("0 済みにした後")
+        press(link("記録と設定"))
         let erase = app.webViews.buttons["見本を消す"].firstMatch
         XCTAssertTrue(erase.waitForExistence(timeout: slow), "「見本を消す」がない")
-        erase.tap()
+        erase.tap() // 画面の外にあるので、場所では押せない。tap は見える所まで動かしてから押す
         let yes = app.alerts.buttons["消す"].firstMatch
         XCTAssertTrue(yes.waitForExistence(timeout: slow), "確認の小窓が出ない")
         keep("0 確認の小窓")
         yes.tap()
         XCTAssertTrue(text("見本を消しました").waitForExistence(timeout: slow), "見本が消えない")
+    }
+
+    private func addSamples() {
+        press(link("選考"))
+        let start = app.webViews.buttons["見本で試す"].firstMatch
+        if start.waitForExistence(timeout: 5) { start.tap() } // 前の試験で入れた見本が残っていれば、ボタンは出ない
+        XCTAssertTrue(text("みほん電機").waitForExistence(timeout: slow), "見本が入らない")
+    }
+
+    private func openSampleCompany() {
+        press(app.webViews.links.matching(NSPredicate(format: "label CONTAINS 'みほんソフトウェア'")).firstMatch)
+        XCTAssertTrue(text("面接記録").waitForExistence(timeout: slow), "見本の会社のページが開かない")
+        sleep(1)
+        keep("0 見本 会社")
     }
 
     func test1_足した会社は閉じて開き直しても残る() {
@@ -105,7 +123,7 @@ final class UITests: JikulogCase {
         XCTAssertTrue(text(name).waitForExistence(timeout: slow), "開き直したら会社が消えた")
         keep("3 開き直した後")
         for tab in ["予定", "ES", "さがす", "軸"] {
-            link(tab).tap()
+            press(link(tab))
             sleep(2)
             keep("4 \(tab)")
         }

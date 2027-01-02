@@ -77,6 +77,7 @@ jobs:
 
       # iOS 27.0 のシミュレータは止まる不具合があり（runner-images #15609）、27.2 が勧められている
       - name: シミュレータを起動する
+        id: boot
         timeout-minutes: 20
         run: |
           udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name == "iPhone 18 Pro" or .name == "iPhone 17")] | sort_by(.name) | last | .udid // empty')
@@ -116,8 +117,9 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build-ui -resultBundlePath ui.xcresult \
             -parallel-testing-enabled NO ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
 
-      # アプリを閉じた状態で通知を待つので、上とは分ける
+      # アプリを閉じた状態で通知を待つので、上とは分ける。上が失敗しても、1回で両方の結果を見られるように動かす
       - name: 通知が鳴り、押すと会社が開くか確かめる
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
         timeout-minutes: 20
         run: |
           xcrun simctl terminate "$UDID" io.github.kurodanaoki.jikulog || true
